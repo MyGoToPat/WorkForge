@@ -1,0 +1,557 @@
+{
+  "prd": {
+    "0_replit_instructions": {
+      "context": "This PRD defines a fresh greenfield build for the Workout Forge app inside Replit.",
+      "instruction_for_replit": [
+        "Treat this JSON PRD as the single source of truth for the project.",
+        "Generate a new Next.js 15 TypeScript project in Replit using the App Router.",
+        "Install and configure TailwindCSS v4, shadcn/ui, Framer Motion, and Lucide React for the frontend.",
+        "Connect the app to Supabase for Postgres, Auth, Edge Functions, and Realtime features. Use Replit secrets for keys.",
+        "Set up a Replit Nix environment and run scripts so `npm run dev` works on the default web view.",
+        "Structure the folders and files exactly as described in 9_app_file_structure.",
+        "Implement database tables and RLS policies in Supabase to match 5_backend_database_schema.",
+        "Implement API routes, UI flows, and client logic to satisfy the behavior described in sections 6, 7, 8, and 10."
+      ]
+    },
+    "1_product_title": {
+      "name": "Workout Forge",
+      "tagline": "The first AI-native strength operating system.",
+      "internal_codename": "Project Iron Mind"
+    },
+    "2_main_user_goal": {
+      "primary_goal": "Help serious lifters break plateaus with auto regulated, data driven programming.",
+      "problem_being_solved": "Static workout plans ignore fatigue, recovery, equipment access, and pain. Humans adjust based on emotion. Workout Forge combines logged training data, readiness metrics, and real time voice interaction so Pat adjusts each session in the moment.",
+      "key_value_proposition": "Pat behaves like a PhD level coach with perfect memory. Pat designs the plan, adapts each session using recovery data and performance, and explains why changes are made in plain language."
+    },
+    "3_tech_stack": {
+      "frontend_core": [
+        "Next.js 15.3.1 (App Router)",
+        "TypeScript",
+        "React 19"
+      ],
+      "styling_engine": [
+        "TailwindCSS v4",
+        "shadcn/ui (customized)",
+        "Framer Motion",
+        "Lucide React"
+      ],
+      "mobile_wrapper": [
+        "Capacitor 6 (iOS and Android)",
+        "@capacitor-community/native-audio",
+        "@capacitor/health"
+      ],
+      "backend_infrastructure": [
+        "Supabase (Postgres, Auth, Edge Functions, Realtime)",
+        "Vercel"
+      ],
+      "ai_inference": [
+        "Gemini 1.5 Pro",
+        "OpenAI GPT-4o-mini or equivalent for fast reasoning",
+        "ElevenLabs Turbo v2.5 for TTS",
+        "OpenAI Whisper for STT"
+      ],
+      "integrations": [
+        "Apple HealthKit",
+        "Google Health Connect",
+        "Spotify SDK for volume ducking control"
+      ],
+      "analytics_logging": [
+        "Supabase logs",
+        "Vercel analytics"
+      ],
+      "replit_environment": {
+        "template": "Node.js and Next.js Replit template with Nix",
+        "dev_server_command": "npm run dev",
+        "port": 3000
+      }
+    },
+    "4_authentication_and_login": {
+      "login_methods": [
+        "Google OAuth",
+        "Apple Sign In (native for mobile wrapper)",
+        "Email and magic link via Supabase"
+      ],
+      "redirect_uri": "/dashboard",
+      "session_handling": "Use Supabase Auth with a seven day rolling session. Use biometrics on mobile unlock. Keep session token valid for seven days to avoid frequent full logins.",
+      "protected_routes": [
+        "/dashboard",
+        "/session/*",
+        "/pat-link/*",
+        "/analytics/*",
+        "/profile/*"
+      ]
+    },
+    "5_backend_database_schema": {
+      "tables": [
+        {
+          "name": "users",
+          "description": "Core identity and physical profile.",
+          "fields": {
+            "id": "UUID primary key",
+            "email": "string unique",
+            "display_name": "string",
+            "onboarding_data": "JSONB with training_age, injury_history, available_equipment, training_days_per_week, primary_goal",
+            "settings": "JSONB with voice_enabled bool, preferred_music_service string, units string, time_zone string",
+            "created_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "adaptive_programs",
+          "description": "Stores the meta plan for the user that Pat adjusts over time.",
+          "fields": {
+            "id": "UUID primary key",
+            "user_id": "UUID foreign key to users.id",
+            "current_focus": "string such as Hypertrophy Block A or Strength Peak",
+            "program_structure": "JSONB base template such as a four day upper lower split or five day push pull legs",
+            "ai_adaptations_log": "JSONB array of changes Pat made such as swapped squat for leg press due to low back pain",
+            "created_at": "timestamp with time zone default now()",
+            "updated_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "sessions",
+          "description": "One workout instance.",
+          "fields": {
+            "id": "UUID primary key",
+            "user_id": "UUID foreign key to users.id",
+            "adaptive_program_id": "UUID foreign key to adaptive_programs.id nullable",
+            "start_time": "timestamp with time zone",
+            "end_time": "timestamp with time zone nullable until the user finishes",
+            "status": "text enum planned, active, completed, aborted",
+            "total_session_volume_lbs": "bigint sum of weight times reps for gamification",
+            "perceived_difficulty": "integer one to ten for session RPE",
+            "pat_intervention_count": "integer number of times Pat changed the plan or cue",
+            "notes": "text free form notes from the user or Pat",
+            "created_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "session_exercises",
+          "description": "Exercises scheduled or used in a session.",
+          "fields": {
+            "id": "UUID primary key",
+            "session_id": "UUID foreign key to sessions.id",
+            "exercise_id": "UUID foreign key to exercise_library.id",
+            "order_index": "integer sort index",
+            "planned_sets": "integer planned working sets",
+            "planned_reps": "integer or null when the set is rep range based",
+            "planned_intensity": "numeric loading guidance such as percent of one rep max or RPE target",
+            "is_alternative": "bool true when this exercise replaced another due to equipment or pain",
+            "replaced_exercise_id": "UUID foreign key to exercise_library.id nullable",
+            "created_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "exercise_sets",
+          "description": "Granular set level logging.",
+          "fields": {
+            "id": "UUID primary key",
+            "session_exercise_id": "UUID foreign key to session_exercises.id",
+            "set_index": "integer set number within the exercise",
+            "weight_lbs": "numeric",
+            "reps": "integer",
+            "tempo": "string optional such as 3 1 1 0",
+            "rpe": "numeric such as 7.5",
+            "rest_seconds": "integer recorded rest before the next set",
+            "pat_adjustment_type": "text enum none, load_up, load_down, set_added, set_removed, exercise_swapped",
+            "pat_adjustment_reason": "string short explanation like low readiness, pain reported, or easy set history",
+            "logged_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "program_blocks",
+          "description": "High level periodization blocks.",
+          "fields": {
+            "id": "UUID primary key",
+            "user_id": "UUID foreign key to users.id",
+            "adaptive_program_id": "UUID foreign key to adaptive_programs.id",
+            "name": "string such as Hypertrophy Block A",
+            "start_date": "date",
+            "end_date": "date nullable until known",
+            "goal": "string such as hypertrophy, strength, power, or conditioning",
+            "intensity_strategy": "JSONB description of weekly volume targets, deload rules, and progression model",
+            "created_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "recovery_metrics",
+          "description": "Biological data from HealthKit or manual entry.",
+          "fields": {
+            "id": "UUID primary key",
+            "user_id": "UUID foreign key to users.id",
+            "date": "date indexed",
+            "metric_type": "text enum HRV, RHR, SLEEP_QUALITY, SLEEP_DURATION, READINESS_SCORE",
+            "value": "numeric",
+            "source": "string such as Apple Watch Ultra or manual",
+            "created_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "user_readiness_scores",
+          "description": "Precomputed daily readiness for fast dashboard queries.",
+          "fields": {
+            "id": "UUID primary key",
+            "user_id": "UUID foreign key to users.id",
+            "date": "date indexed",
+            "score": "integer zero to one hundred",
+            "color_state": "text enum green, yellow, red",
+            "inputs_snapshot": "JSONB subset of recovery_metrics used for this score",
+            "created_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "exercise_library",
+          "description": "Static movement library.",
+          "fields": {
+            "id": "UUID primary key",
+            "name": "string",
+            "muscle_target": "string primary muscle group",
+            "movement_pattern": "string such as horizontal push or vertical pull",
+            "equipment": "string such as barbell, dumbbell, or machine",
+            "video_url": "string link to animation or tutorial",
+            "is_unilateral": "bool",
+            "created_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "trainer_clients",
+          "description": "Map between trainers and the lifters they coach.",
+          "fields": {
+            "id": "UUID primary key",
+            "trainer_user_id": "UUID foreign key to users.id",
+            "client_user_id": "UUID foreign key to users.id",
+            "role": "text enum mentor, viewer",
+            "created_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "gamification_stats",
+          "description": "Aggregated stats for leaderboards and streaks.",
+          "fields": {
+            "id": "UUID primary key",
+            "user_id": "UUID foreign key to users.id",
+            "week_start_date": "date",
+            "total_volume_lbs": "bigint",
+            "sessions_completed": "integer",
+            "streak_days": "integer",
+            "xp_points": "integer simple progression score",
+            "created_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "voice_interactions",
+          "description": "Logs of voice intents for debugging and analytics.",
+          "fields": {
+            "id": "UUID primary key",
+            "user_id": "UUID foreign key to users.id",
+            "session_id": "UUID foreign key to sessions.id nullable",
+            "raw_transcript": "text",
+            "intent": "string such as swap_exercise, adjust_load, ask_1rm, or report_pain",
+            "payload": "JSONB structured slots for that intent",
+            "created_at": "timestamp with time zone default now()"
+          }
+        },
+        {
+          "name": "health_sync_logs",
+          "description": "Technical logs for HealthKit and Health Connect jobs.",
+          "fields": {
+            "id": "UUID primary key",
+            "user_id": "UUID foreign key to users.id nullable",
+            "provider": "string healthkit or health_connect",
+            "status": "text enum success, partial, failed",
+            "details": "JSONB raw payload summary or error",
+            "created_at": "timestamp with time zone default now()"
+          }
+        }
+      ]
+    },
+    "6_pages_and_navigation": {
+      "pages": [
+        "Landing (public marketing page)",
+        "Onboarding (Pat interview and setup)",
+        "Dashboard (The Hub)",
+        "Active Session (The HUD)",
+        "Analytics (The Lab)",
+        "Profile and Settings"
+      ],
+      "navigation_structure": "Mobile first bottom tab bar with Dashboard, Log, Analytics, and Profile. Hide tab bar during Active Session to avoid distraction.",
+      "routes": {
+        "/": "Landing page",
+        "/onboarding": "Multi step Pat interview and equipment setup",
+        "/dashboard": "Home hub with readiness, next workout, and ticker",
+        "/session/[id]": "Active session HUD for logging sets",
+        "/analytics": "Lift history, PRs, weekly volume, and trends",
+        "/profile": "Profile, units, notifications, and integrations"
+      }
+    },
+    "7_page_by_page_component_breakdown": {
+      "landing_page": {
+        "visual_style": "Dark theme, high contrast, subtle neon accents. Video background of lifting silhouettes blurred behind content.",
+        "navbar": {
+          "placement": "Top full width sticky",
+          "components": [
+            {
+              "name": "Logo",
+              "placement": "left"
+            },
+            {
+              "name": "Nav links",
+              "placement": "center",
+              "items": [
+                "Product",
+                "How Pat Works",
+                "Pricing"
+              ]
+            },
+            {
+              "name": "Login and call to action button",
+              "placement": "right",
+              "behavior": "Login opens auth modal. Main call to action scrolls to pricing."
+            }
+          ]
+        },
+        "hero_section": {
+          "placement": "Centered above the fold",
+          "headline": "Stop guessing. Start forging.",
+          "subheadline": "Pat designs your plan, tracks your biology, and tells you when to get under the bar.",
+          "primary_cta": "Hire Pat free trial",
+          "secondary_cta": "Watch demo session",
+          "background": "Looping video masked behind gradient overlay for readability"
+        }
+      },
+      "dashboard": {
+        "layout": "Bento grid with responsive two column layout on desktop and single column stack on mobile.",
+        "components": [
+          {
+            "name": "Readiness Engine",
+            "type": "Large circular gauge",
+            "placement": "Top center card",
+            "data_source": "user_readiness_scores and recovery_metrics",
+            "behavior": "Ring color shifts green, yellow, or red based on readiness score. Tap opens a sheet with sleep, HRV, and resting heart rate graphs for the last seven days."
+          },
+          {
+            "name": "Consistency Ring",
+            "type": "Small progress ring",
+            "placement": "Top right on larger screens or under Readiness on mobile",
+            "data_source": "gamification_stats and sessions",
+            "behavior": "Shows workouts completed out of weekly target. Full ring triggers a short particle animation."
+          },
+          {
+            "name": "Gamification Ticker",
+            "type": "Full width ticker",
+            "placement": "Middle of dashboard",
+            "data_source": "gamification_stats",
+            "content": "Displays current week total pounds lifted and contribution to the global challenge.",
+            "style": "Monospace font with animated count up effect on mount."
+          },
+          {
+            "name": "Next Mission card",
+            "type": "Action card",
+            "placement": "Bottom of main content",
+            "data_source": "adaptive_programs, program_blocks, and sessions",
+            "content": "Shows today focus body part or split, estimated duration, and abbreviated exercise list.",
+            "cta_button": "Initiate protocol which routes to session start or resumes an active session."
+          }
+        ]
+      },
+      "active_session_hud": {
+        "design_philosophy": "Zero clutter with large touch targets and voice first controls.",
+        "components": [
+          {
+            "name": "Dynamic header",
+            "placement": "Top sticky",
+            "content": "Current exercise name, set number, and Pat cue such as control the eccentric."
+          },
+          {
+            "name": "Muscle visualizer",
+            "placement": "Top right floating icon",
+            "interaction": "Tap opens a modal with a looping muscle animation and bullet cues for setup and execution."
+          },
+          {
+            "name": "Input matrix",
+            "placement": "Center",
+            "layout": "Row with large fields for weight, reps, and RPE.",
+            "behavior": "Auto focus moves from weight to reps to RPE. Enter on RPE logs the set and starts the smart timer."
+          },
+          {
+            "name": "Smart timer",
+            "placement": "Bottom fixed overlay",
+            "behavior": "Starts after each set log. Shows visual countdown. At 30 seconds remaining it ducks Spotify volume by about sixty percent and plays a short Pat line such as thirty seconds visualize the lift. Rest limit is adjusted by Pat based on readiness and exercise type."
+          },
+          {
+            "name": "Pat voice button",
+            "placement": "Floating action button",
+            "behavior": "Push to talk button that sends streaming audio to the STT service. When pressed app ducks music and listens. When released it routes the transcript through the intent router and executes commands like swap exercise, lower weight, or log pain."
+          },
+          {
+            "name": "Session summary footer",
+            "placement": "Slide up drawer after last set",
+            "content": "Shows total volume, main muscle groups trained, and one clear coaching note from Pat about the next session.",
+            "cta_buttons": [
+              "Save and exit",
+              "Add accessory work"
+            ]
+          }
+        ]
+      },
+      "analytics_page": {
+        "layout": "Tabbed view with tiles for Volume, PRs, Frequency, and Readiness.",
+        "components": [
+          {
+            "name": "Weekly volume chart",
+            "type": "Bar chart",
+            "data_source": "aggregated view over exercise_sets by week and muscle group",
+            "behavior": "Tap a bar to filter by movement pattern or day."
+          },
+          {
+            "name": "PR timeline",
+            "type": "Line chart with highlight markers",
+            "data_source": "computed one rep max estimates from exercise_sets",
+            "behavior": "Shows when PRs were set and which block was active at that time."
+          },
+          {
+            "name": "Block overview",
+            "type": "Card list",
+            "data_source": "program_blocks",
+            "behavior": "Shows each block goal, duration, and key changes Pat made."
+          }
+        ]
+      },
+      "profile_settings": {
+        "layout": "Stacked form sections.",
+        "components": [
+          {
+            "name": "Account section",
+            "fields": [
+              "Display name",
+              "Email",
+              "Logout button"
+            ]
+          },
+          {
+            "name": "Training preferences",
+            "fields": [
+              "Units pounds or kilos",
+              "Training days per week",
+              "Primary goal",
+              "Equipment available"
+            ],
+            "data_source": "users.onboarding_data"
+          },
+          {
+            "name": "Integrations",
+            "fields": [
+              "Connect Apple Health",
+              "Connect Google Health Connect",
+              "Connect Spotify"
+            ],
+            "behavior": "Each button opens native permission flow and updates recovery_metrics sync flags."
+          },
+          {
+            "name": "Notifications",
+            "fields": [
+              "Session reminders",
+              "Block change summaries",
+              "Readiness alerts"
+            ],
+            "data_source": "users.settings"
+          }
+        ]
+      }
+    },
+    "8_user_journey_script": {
+      "scenario": "The plateau breaker",
+      "steps": [
+        "07:00 User wakes up and Apple Watch syncs sleep and HRV data to the backend.",
+        "07:05 Pat computes the daily readiness score and stores it in user_readiness_scores.",
+        "17:00 User opens the app. Dashboard readiness ring is yellow and Pat banner reads CNS load is high. I reduced today volume by fifteen percent and switched focus to technique.",
+        "17:05 User taps Next Mission and starts the session.",
+        "17:20 Bench press station is busy. User uses push to talk and says Pat bench is taken.",
+        "17:20 Pat swaps the main press to dumbbell flat press in session_exercises, explains the change, and updates the HUD.",
+        "17:35 User reports knee pain during squats by saying Pat my knee hurts.",
+        "17:35 Pat logs a pain event in voice_interactions, switches from squat to leg press, lowers volume for quad work in this session, and flags the issue in notes.",
+        "18:05 User rests past the target rest by more than sixty seconds. Smart timer ducks music and Pat nudges the user to continue.",
+        "18:20 Session ends. Summary screen shows weekly volume, streak, and one coaching note from Pat about next session.",
+        "22:00 Trainer logs in on web. In mentor view the trainer reviews client sessions, comments on form notes, and confirms the next block that Pat proposed."
+      ]
+    },
+    "9_app_file_structure": {
+      "root": {
+        "app": {
+          "(marketing)": [
+            "page.tsx for landing"
+          ],
+          "(auth)": [
+            "login/page.tsx"
+          ],
+          "(dashboard)": [
+            "page.tsx as main hub",
+            "analytics/page.tsx"
+          ],
+          "onboarding": [
+            "page.tsx multi step flow"
+          ],
+          "session": {
+            "[id]": [
+              "page.tsx HUD",
+              "components/SetLogger.tsx",
+              "components/SmartTimer.tsx"
+            ]
+          },
+          "api": [
+            "pat-voice/route.ts handler for TTS and STT integration",
+            "sync-health/route.ts for HealthKit and Health Connect sync",
+            "readiness/route.ts for daily readiness computation"
+          ]
+        },
+        "components": {
+          "ui": [
+            "ReadinessRing.tsx",
+            "GamificationBar.tsx",
+            "ConsistencyRing.tsx",
+            "MuscleVideoModal.tsx"
+          ],
+          "core": [
+            "PatVoiceInterface.tsx",
+            "LayoutShell.tsx",
+            "SessionHeader.tsx",
+            "SetInputRow.tsx",
+            "SessionSummarySheet.tsx"
+          ]
+        },
+        "lib": {
+          "ai": [
+            "pat_persona_prompt.ts",
+            "intent_router.ts for mapping voice text to intents",
+            "adaptation_engine.ts for volume and exercise changes",
+            "analytics_aggregator.ts"
+          ],
+          "stores": [
+            "useSessionStore.ts zustand store for current session",
+            "useReadinessStore.ts"
+          ],
+          "supabase": [
+            "client.ts",
+            "middleware.ts"
+          ]
+        },
+        "styles": [
+          "globals.css",
+          "dashboard.css"
+        ],
+        "config": [
+          "replit.nix for environment setup",
+          "supabase.config.mdx or README for migration notes"
+        ]
+      }
+    },
+    "10_cybersecurity_and_privacy": {
+      "health_data": "Handle all health data with strict privacy. Encrypt at rest with AES 256 and in transit with TLS. Do not share health data with ad networks.",
+      "voice_processing": "Process voice streams ephemerally. Store text transcripts only when needed for context or training log review. Do not store raw audio by default.",
+      "rls_policies": "Enable row level security on all core tables. Users can only see their own records. Trainers in mentor role can see linked client data but cannot see other trainers data.",
+      "admin_access": "Admin accounts have access to high level metrics and error logs only. They do not see raw health or voice data by default.",
+      "auth_security": "Use OAuth 2 with rotating refresh tokens. Enforce device auth and biometrics on mobile unlock.",
+      "audit_logging": "Log sensitive access and changes in a dedicated audit table with timestamps and actor identifiers."
+    }
+  }
+}
