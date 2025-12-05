@@ -9,14 +9,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth routes
   app.post("/api/auth/login", async (req, res) => {
     try {
-      const { email } = req.body;
+      const { email, onboardingData, settings } = req.body;
       if (!email) {
         return res.status(400).json({ error: "Email required" });
       }
 
       let user = await storage.getUserByEmail(email);
       if (!user) {
-        user = await storage.createUser({ email });
+        user = await storage.createUser({ 
+          email,
+          onboardingData: onboardingData || undefined,
+          settings: settings || { voiceEnabled: true, units: "lbs", notifications: true },
+        });
+      } else if (onboardingData || settings) {
+        user = await storage.updateUser(user.id, {
+          onboardingData: onboardingData ? { ...user.onboardingData, ...onboardingData } : user.onboardingData,
+          settings: settings ? { ...user.settings, ...settings } : user.settings,
+        });
       }
 
       res.json({ user });

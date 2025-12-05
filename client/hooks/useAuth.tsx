@@ -3,10 +3,29 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiRequest } from "@/lib/query-client";
 import type { User } from "@shared/schema";
 
+interface OnboardingData {
+  experienceLevel?: string;
+  trainingFrequency?: number;
+  sessionDuration?: number;
+  age?: number;
+  heightFeet?: number;
+  heightInches?: number;
+  weightLbs?: number;
+  weightKg?: number;
+  sleepHours?: string;
+  medicalConditions?: string[];
+  goals?: string[];
+  equipmentTier?: string;
+  weightUnit?: "lb" | "kg";
+  distanceUnit?: "mi" | "km";
+  referralCode?: string;
+  notificationsEnabled?: boolean;
+}
+
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
-  login: (email: string) => Promise<void>;
+  login: (email: string, onboardingData?: OnboardingData) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (data: Partial<User>) => Promise<void>;
 }
@@ -37,9 +56,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const login = async (email: string) => {
+  const login = async (email: string, onboardingData?: OnboardingData) => {
     try {
-      const response = await apiRequest("POST", "/api/auth/login", { email });
+      const response = await apiRequest("POST", "/api/auth/login", { 
+        email,
+        onboardingData: onboardingData ? {
+          trainingAge: onboardingData.experienceLevel === "beginner" ? 0 : 
+                       onboardingData.experienceLevel === "intermediate" ? 2 : 4,
+          trainingDaysPerWeek: onboardingData.trainingFrequency,
+          sessionDuration: onboardingData.sessionDuration,
+          age: onboardingData.age,
+          heightFeet: onboardingData.heightFeet,
+          heightInches: onboardingData.heightInches,
+          weightLbs: onboardingData.weightLbs,
+          sleepHours: onboardingData.sleepHours,
+          injuryHistory: onboardingData.medicalConditions?.filter(c => c !== "None"),
+          primaryGoal: onboardingData.goals?.[0],
+          goals: onboardingData.goals,
+          availableEquipment: onboardingData.equipmentTier === "home_minimal" 
+            ? ["dumbbells", "bands", "bodyweight"]
+            : onboardingData.equipmentTier === "home_gym"
+            ? ["barbell", "rack", "bench", "dumbbells"]
+            : ["barbell", "dumbbells", "cables", "machines", "bodyweight"],
+          equipmentTier: onboardingData.equipmentTier,
+        } : undefined,
+        settings: onboardingData ? {
+          units: onboardingData.weightUnit === "kg" ? "kg" : "lbs",
+          notifications: onboardingData.notificationsEnabled,
+          voiceEnabled: true,
+        } : undefined,
+      });
       const data = await response.json();
       const loggedInUser = data.user;
       setUser(loggedInUser);

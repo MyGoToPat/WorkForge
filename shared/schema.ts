@@ -14,7 +14,15 @@ export const users = pgTable("users", {
     injuryHistory?: string[];
     availableEquipment?: string[];
     trainingDaysPerWeek?: number;
+    sessionDuration?: number;
     primaryGoal?: string;
+    goals?: string[];
+    age?: number;
+    heightFeet?: number;
+    heightInches?: number;
+    weightLbs?: number;
+    sleepHours?: string;
+    equipmentTier?: string;
   }>(),
   settings: jsonb("settings").$type<{
     voiceEnabled?: boolean;

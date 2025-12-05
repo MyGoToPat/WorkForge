@@ -15,6 +15,9 @@ const infoColor = "#60A5FA";
 // AI Accent (Pat)
 const patAccent = "#8B5CF6";
 
+// Onboarding accent (SPOTR-style blue/purple)
+const onboardingAccent = "#6366F1";
+
 export const Colors = {
   light: {
     text: "#11181C",
@@ -36,6 +39,7 @@ export const Colors = {
     danger: dangerColor,
     info: infoColor,
     patAccent: patAccent,
+    onboardingAccent: onboardingAccent,
   },
   dark: {
     text: "#FFFFFF",
@@ -57,6 +61,7 @@ export const Colors = {
     danger: dangerColor,
     info: infoColor,
     patAccent: patAccent,
+    onboardingAccent: onboardingAccent,
   },
 };
 
