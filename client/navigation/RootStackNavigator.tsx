@@ -1,34 +1,63 @@
 import React from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import MainTabNavigator from "@/navigation/MainTabNavigator";
-import ModalScreen from "@/screens/ModalScreen";
+import OnboardingScreen from "@/screens/OnboardingScreen";
+import ActiveWorkoutScreen from "@/screens/ActiveWorkoutScreen";
+import ExerciseDetailScreen from "@/screens/ExerciseDetailScreen";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
+import { useAuth } from "@/hooks/useAuth";
 
 export type RootStackParamList = {
+  Onboarding: undefined;
   Main: undefined;
-  Modal: undefined;
+  ActiveWorkout: undefined;
+  ExerciseDetail: { exerciseId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function RootStackNavigator() {
   const screenOptions = useScreenOptions();
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) {
+    return null;
+  }
 
   return (
     <Stack.Navigator screenOptions={screenOptions}>
-      <Stack.Screen
-        name="Main"
-        component={MainTabNavigator}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="Modal"
-        component={ModalScreen}
-        options={{
-          presentation: "modal",
-          headerTitle: "Modal",
-        }}
-      />
+      {!user ? (
+        <Stack.Screen
+          name="Onboarding"
+          component={OnboardingScreen}
+          options={{ headerShown: false }}
+        />
+      ) : (
+        <>
+          <Stack.Screen
+            name="Main"
+            component={MainTabNavigator}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="ActiveWorkout"
+            component={ActiveWorkoutScreen}
+            options={{
+              presentation: "fullScreenModal",
+              headerShown: false,
+              animation: "slide_from_bottom",
+            }}
+          />
+          <Stack.Screen
+            name="ExerciseDetail"
+            component={ExerciseDetailScreen}
+            options={{
+              presentation: "modal",
+              headerTitle: "Exercise Details",
+            }}
+          />
+        </>
+      )}
     </Stack.Navigator>
   );
 }

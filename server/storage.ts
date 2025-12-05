@@ -1,38 +1,208 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+// Using PostgreSQL database via Drizzle ORM - see javascript_database blueprint
+import {
+  type User,
+  type InsertUser,
+  type Exercise,
+  type InsertExercise,
+  type Session,
+  type InsertSession,
+  type SessionExercise,
+  type InsertSessionExercise,
+  type ExerciseSet,
+  type InsertExerciseSet,
+  type ReadinessScore,
+  type InsertReadinessScore,
+  type GamificationStat,
+  type InsertGamificationStat,
+  users,
+  exerciseLibrary,
+  sessions,
+  sessionExercises,
+  exerciseSets,
+  userReadinessScores,
+  gamificationStats,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
 
 export interface IStorage {
+  // Users
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined>;
+
+  // Exercises
+  getExercises(): Promise<Exercise[]>;
+  getExercise(id: string): Promise<Exercise | undefined>;
+  getExercisesByMuscle(muscle: string): Promise<Exercise[]>;
+  createExercise(exercise: InsertExercise): Promise<Exercise>;
+
+  // Sessions
+  getSessions(userId: string): Promise<Session[]>;
+  getSession(id: string): Promise<Session | undefined>;
+  getActiveSession(userId: string): Promise<Session | undefined>;
+  createSession(session: InsertSession): Promise<Session>;
+  updateSession(id: string, data: Partial<InsertSession>): Promise<Session | undefined>;
+
+  // Session Exercises
+  getSessionExercises(sessionId: string): Promise<SessionExercise[]>;
+  createSessionExercise(exercise: InsertSessionExercise): Promise<SessionExercise>;
+
+  // Exercise Sets
+  getExerciseSets(sessionExerciseId: string): Promise<ExerciseSet[]>;
+  createExerciseSet(set: InsertExerciseSet): Promise<ExerciseSet>;
+
+  // Readiness
+  getReadinessScore(userId: string, date: string): Promise<ReadinessScore | undefined>;
+  getLatestReadinessScore(userId: string): Promise<ReadinessScore | undefined>;
+  createReadinessScore(score: InsertReadinessScore): Promise<ReadinessScore>;
+
+  // Gamification
+  getGamificationStats(userId: string): Promise<GamificationStat | undefined>;
+  createOrUpdateGamificationStats(stats: InsertGamificationStat): Promise<GamificationStat>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
+  // Users
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
+  }
+
+  async updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined> {
+    const [user] = await db.update(users).set(data).where(eq(users.id, id)).returning();
+    return user || undefined;
+  }
+
+  // Exercises
+  async getExercises(): Promise<Exercise[]> {
+    return db.select().from(exerciseLibrary).orderBy(exerciseLibrary.name);
+  }
+
+  async getExercise(id: string): Promise<Exercise | undefined> {
+    const [exercise] = await db.select().from(exerciseLibrary).where(eq(exerciseLibrary.id, id));
+    return exercise || undefined;
+  }
+
+  async getExercisesByMuscle(muscle: string): Promise<Exercise[]> {
+    return db.select().from(exerciseLibrary).where(eq(exerciseLibrary.muscleTarget, muscle));
+  }
+
+  async createExercise(exercise: InsertExercise): Promise<Exercise> {
+    const [created] = await db.insert(exerciseLibrary).values(exercise).returning();
+    return created;
+  }
+
+  // Sessions
+  async getSessions(userId: string): Promise<Session[]> {
+    return db.select().from(sessions)
+      .where(eq(sessions.userId, userId))
+      .orderBy(desc(sessions.createdAt));
+  }
+
+  async getSession(id: string): Promise<Session | undefined> {
+    const [session] = await db.select().from(sessions).where(eq(sessions.id, id));
+    return session || undefined;
+  }
+
+  async getActiveSession(userId: string): Promise<Session | undefined> {
+    const [session] = await db.select().from(sessions)
+      .where(and(eq(sessions.userId, userId), eq(sessions.status, "active")));
+    return session || undefined;
+  }
+
+  async createSession(session: InsertSession): Promise<Session> {
+    const [created] = await db.insert(sessions).values(session).returning();
+    return created;
+  }
+
+  async updateSession(id: string, data: Partial<InsertSession>): Promise<Session | undefined> {
+    const [updated] = await db.update(sessions).set(data).where(eq(sessions.id, id)).returning();
+    return updated || undefined;
+  }
+
+  // Session Exercises
+  async getSessionExercises(sessionId: string): Promise<SessionExercise[]> {
+    return db.select().from(sessionExercises)
+      .where(eq(sessionExercises.sessionId, sessionId))
+      .orderBy(sessionExercises.orderIndex);
+  }
+
+  async createSessionExercise(exercise: InsertSessionExercise): Promise<SessionExercise> {
+    const [created] = await db.insert(sessionExercises).values(exercise).returning();
+    return created;
+  }
+
+  // Exercise Sets
+  async getExerciseSets(sessionExerciseId: string): Promise<ExerciseSet[]> {
+    return db.select().from(exerciseSets)
+      .where(eq(exerciseSets.sessionExerciseId, sessionExerciseId))
+      .orderBy(exerciseSets.setIndex);
+  }
+
+  async createExerciseSet(set: InsertExerciseSet): Promise<ExerciseSet> {
+    const [created] = await db.insert(exerciseSets).values(set).returning();
+    return created;
+  }
+
+  // Readiness
+  async getReadinessScore(userId: string, date: string): Promise<ReadinessScore | undefined> {
+    const [score] = await db.select().from(userReadinessScores)
+      .where(and(eq(userReadinessScores.userId, userId), eq(userReadinessScores.date, date)));
+    return score || undefined;
+  }
+
+  async getLatestReadinessScore(userId: string): Promise<ReadinessScore | undefined> {
+    const [score] = await db.select().from(userReadinessScores)
+      .where(eq(userReadinessScores.userId, userId))
+      .orderBy(desc(userReadinessScores.date))
+      .limit(1);
+    return score || undefined;
+  }
+
+  async createReadinessScore(score: InsertReadinessScore): Promise<ReadinessScore> {
+    const [created] = await db.insert(userReadinessScores).values(score).returning();
+    return created;
+  }
+
+  // Gamification
+  async getGamificationStats(userId: string): Promise<GamificationStat | undefined> {
+    const [stats] = await db.select().from(gamificationStats)
+      .where(eq(gamificationStats.userId, userId))
+      .orderBy(desc(gamificationStats.weekStartDate))
+      .limit(1);
+    return stats || undefined;
+  }
+
+  async createOrUpdateGamificationStats(stats: InsertGamificationStat): Promise<GamificationStat> {
+    const existing = await db.select().from(gamificationStats)
+      .where(and(
+        eq(gamificationStats.userId, stats.userId),
+        eq(gamificationStats.weekStartDate, stats.weekStartDate)
+      ));
+
+    if (existing.length > 0) {
+      const [updated] = await db.update(gamificationStats)
+        .set(stats)
+        .where(eq(gamificationStats.id, existing[0].id))
+        .returning();
+      return updated;
+    }
+
+    const [created] = await db.insert(gamificationStats).values(stats).returning();
+    return created;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

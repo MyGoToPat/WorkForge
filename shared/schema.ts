@@ -1,20 +1,214 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
+import { sql, relations } from "drizzle-orm";
+import { pgTable, text, varchar, integer, boolean, timestamp, jsonb, numeric, date } from "drizzle-orm/pg-core";
+import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Users table - core identity and physical profile
 export const users = pgTable("users", {
-  id: varchar("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: text("email").notNull().unique(),
+  displayName: text("display_name"),
+  avatarIndex: integer("avatar_index").default(0),
+  onboardingData: jsonb("onboarding_data").$type<{
+    trainingAge?: number;
+    injuryHistory?: string[];
+    availableEquipment?: string[];
+    trainingDaysPerWeek?: number;
+    primaryGoal?: string;
+  }>(),
+  settings: jsonb("settings").$type<{
+    voiceEnabled?: boolean;
+    units?: "lbs" | "kg";
+    notifications?: boolean;
+  }>().default({ voiceEnabled: true, units: "lbs", notifications: true }),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+// Exercise library - static movement library
+export const exerciseLibrary = pgTable("exercise_library", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  muscleTarget: text("muscle_target").notNull(),
+  movementPattern: text("movement_pattern").notNull(),
+  equipment: text("equipment").notNull(),
+  videoUrl: text("video_url"),
+  isUnilateral: boolean("is_unilateral").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Adaptive programs - meta plan that Pat adjusts
+export const adaptivePrograms = pgTable("adaptive_programs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  currentFocus: text("current_focus"),
+  programStructure: jsonb("program_structure").$type<{
+    type: string;
+    daysPerWeek: number;
+    weeklySchedule: { day: number; focus: string }[];
+  }>(),
+  aiAdaptationsLog: jsonb("ai_adaptations_log").$type<{
+    date: string;
+    change: string;
+    reason: string;
+  }[]>().default([]),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Sessions - one workout instance
+export const sessions = pgTable("sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  adaptiveProgramId: varchar("adaptive_program_id").references(() => adaptivePrograms.id),
+  startTime: timestamp("start_time").defaultNow(),
+  endTime: timestamp("end_time"),
+  status: text("status").notNull().default("planned"),
+  totalVolumeKg: numeric("total_volume_kg"),
+  perceivedDifficulty: integer("perceived_difficulty"),
+  patInterventionCount: integer("pat_intervention_count").default(0),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Session exercises - exercises in a session
+export const sessionExercises = pgTable("session_exercises", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sessionId: varchar("session_id").references(() => sessions.id).notNull(),
+  exerciseId: varchar("exercise_id").references(() => exerciseLibrary.id).notNull(),
+  orderIndex: integer("order_index").notNull(),
+  plannedSets: integer("planned_sets").notNull(),
+  plannedReps: integer("planned_reps"),
+  plannedIntensity: text("planned_intensity"),
+  isAlternative: boolean("is_alternative").default(false),
+  replacedExerciseId: varchar("replaced_exercise_id").references(() => exerciseLibrary.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Exercise sets - granular set-level logging
+export const exerciseSets = pgTable("exercise_sets", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sessionExerciseId: varchar("session_exercise_id").references(() => sessionExercises.id).notNull(),
+  setIndex: integer("set_index").notNull(),
+  weightKg: numeric("weight_kg"),
+  reps: integer("reps"),
+  tempo: text("tempo"),
+  rpe: numeric("rpe"),
+  restSeconds: integer("rest_seconds"),
+  patAdjustmentType: text("pat_adjustment_type").default("none"),
+  patAdjustmentReason: text("pat_adjustment_reason"),
+  loggedAt: timestamp("logged_at").defaultNow(),
+});
+
+// User readiness scores
+export const userReadinessScores = pgTable("user_readiness_scores", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  date: date("date").notNull(),
+  score: integer("score").notNull(),
+  colorState: text("color_state").notNull(),
+  inputsSnapshot: jsonb("inputs_snapshot").$type<{
+    hrv?: number;
+    rhr?: number;
+    sleepQuality?: number;
+    sleepDuration?: number;
+  }>(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Gamification stats
+export const gamificationStats = pgTable("gamification_stats", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  weekStartDate: date("week_start_date").notNull(),
+  totalVolumeKg: numeric("total_volume_kg"),
+  sessionsCompleted: integer("sessions_completed").default(0),
+  streakDays: integer("streak_days").default(0),
+  xpPoints: integer("xp_points").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Voice interactions log
+export const voiceInteractions = pgTable("voice_interactions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  sessionId: varchar("session_id").references(() => sessions.id),
+  rawTranscript: text("raw_transcript"),
+  intent: text("intent"),
+  payload: jsonb("payload"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Relations
+export const usersRelations = relations(users, ({ many }) => ({
+  adaptivePrograms: many(adaptivePrograms),
+  sessions: many(sessions),
+  readinessScores: many(userReadinessScores),
+  gamificationStats: many(gamificationStats),
+  voiceInteractions: many(voiceInteractions),
+}));
+
+export const adaptiveProgramsRelations = relations(adaptivePrograms, ({ one, many }) => ({
+  user: one(users, { fields: [adaptivePrograms.userId], references: [users.id] }),
+  sessions: many(sessions),
+}));
+
+export const sessionsRelations = relations(sessions, ({ one, many }) => ({
+  user: one(users, { fields: [sessions.userId], references: [users.id] }),
+  adaptiveProgram: one(adaptivePrograms, { fields: [sessions.adaptiveProgramId], references: [adaptivePrograms.id] }),
+  sessionExercises: many(sessionExercises),
+  voiceInteractions: many(voiceInteractions),
+}));
+
+export const sessionExercisesRelations = relations(sessionExercises, ({ one, many }) => ({
+  session: one(sessions, { fields: [sessionExercises.sessionId], references: [sessions.id] }),
+  exercise: one(exerciseLibrary, { fields: [sessionExercises.exerciseId], references: [exerciseLibrary.id] }),
+  replacedExercise: one(exerciseLibrary, { fields: [sessionExercises.replacedExerciseId], references: [exerciseLibrary.id] }),
+  sets: many(exerciseSets),
+}));
+
+export const exerciseSetsRelations = relations(exerciseSets, ({ one }) => ({
+  sessionExercise: one(sessionExercises, { fields: [exerciseSets.sessionExerciseId], references: [sessionExercises.id] }),
+}));
+
+export const userReadinessScoresRelations = relations(userReadinessScores, ({ one }) => ({
+  user: one(users, { fields: [userReadinessScores.userId], references: [users.id] }),
+}));
+
+export const gamificationStatsRelations = relations(gamificationStats, ({ one }) => ({
+  user: one(users, { fields: [gamificationStats.userId], references: [users.id] }),
+}));
+
+export const voiceInteractionsRelations = relations(voiceInteractions, ({ one }) => ({
+  user: one(users, { fields: [voiceInteractions.userId], references: [users.id] }),
+  session: one(sessions, { fields: [voiceInteractions.sessionId], references: [sessions.id] }),
+}));
+
+// Zod schemas for validation
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
+export const selectUserSchema = createSelectSchema(users);
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+export const insertExerciseSchema = createInsertSchema(exerciseLibrary).omit({ id: true, createdAt: true });
+export type InsertExercise = z.infer<typeof insertExerciseSchema>;
+export type Exercise = typeof exerciseLibrary.$inferSelect;
+
+export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true });
+export type InsertSession = z.infer<typeof insertSessionSchema>;
+export type Session = typeof sessions.$inferSelect;
+
+export const insertSessionExerciseSchema = createInsertSchema(sessionExercises).omit({ id: true, createdAt: true });
+export type InsertSessionExercise = z.infer<typeof insertSessionExerciseSchema>;
+export type SessionExercise = typeof sessionExercises.$inferSelect;
+
+export const insertExerciseSetSchema = createInsertSchema(exerciseSets).omit({ id: true, loggedAt: true });
+export type InsertExerciseSet = z.infer<typeof insertExerciseSetSchema>;
+export type ExerciseSet = typeof exerciseSets.$inferSelect;
+
+export const insertReadinessScoreSchema = createInsertSchema(userReadinessScores).omit({ id: true, createdAt: true });
+export type InsertReadinessScore = z.infer<typeof insertReadinessScoreSchema>;
+export type ReadinessScore = typeof userReadinessScores.$inferSelect;
+
+export const insertGamificationStatSchema = createInsertSchema(gamificationStats).omit({ id: true, createdAt: true });
+export type InsertGamificationStat = z.infer<typeof insertGamificationStatSchema>;
+export type GamificationStat = typeof gamificationStats.$inferSelect;

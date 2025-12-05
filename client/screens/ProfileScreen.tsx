@@ -1,26 +1,509 @@
+import React, { useState } from "react";
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  Switch,
+  Pressable,
+  Alert,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useHeaderHeight } from "@react-navigation/elements";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
+import { Feather } from "@expo/vector-icons";
+import Animated, { FadeInDown } from "react-native-reanimated";
 
-import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
-import { useTheme } from "@/hooks/useTheme";
-import { Spacing } from "@/constants/theme";
+import { ThemedText } from "@/components/ThemedText";
+import { ThemedView } from "@/components/ThemedView";
+import { Card } from "@/components/Card";
+import { useAuth } from "@/hooks/useAuth";
+import { Spacing, BorderRadius, Colors } from "@/constants/theme";
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const headerHeight = useHeaderHeight();
   const tabBarHeight = useBottomTabBarHeight();
-  const { theme } = useTheme();
+  const { user, logout, updateUser } = useAuth();
+  const [voiceEnabled, setVoiceEnabled] = useState(
+    user?.settings?.voiceEnabled ?? true
+  );
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    user?.settings?.notifications ?? true
+  );
+  const [units, setUnits] = useState<"lbs" | "kg">(
+    user?.settings?.units ?? "kg"
+  );
+
+  const handleLogout = () => {
+    Alert.alert(
+      "Log Out",
+      "Are you sure you want to log out?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Log Out",
+          style: "destructive",
+          onPress: logout,
+        },
+      ]
+    );
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      "Delete Account",
+      "This action cannot be undone. All your data will be permanently deleted.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            Alert.alert(
+              "Confirm Delete",
+              "Are you absolutely sure? This will delete all your workout history, progress, and settings.",
+              [
+                { text: "Cancel", style: "cancel" },
+                {
+                  text: "Yes, Delete Everything",
+                  style: "destructive",
+                  onPress: logout,
+                },
+              ]
+            );
+          },
+        },
+      ]
+    );
+  };
+
+  const handleVoiceToggle = async (value: boolean) => {
+    setVoiceEnabled(value);
+    try {
+      await updateUser({
+        settings: { ...user?.settings, voiceEnabled: value },
+      });
+    } catch (error) {
+      setVoiceEnabled(!value);
+    }
+  };
+
+  const handleNotificationsToggle = async (value: boolean) => {
+    setNotificationsEnabled(value);
+    try {
+      await updateUser({
+        settings: { ...user?.settings, notifications: value },
+      });
+    } catch (error) {
+      setNotificationsEnabled(!value);
+    }
+  };
+
+  const handleUnitsChange = async (newUnits: "lbs" | "kg") => {
+    setUnits(newUnits);
+    try {
+      await updateUser({
+        settings: { ...user?.settings, units: newUnits },
+      });
+    } catch (error) {
+      setUnits(units);
+    }
+  };
+
+  const avatarOptions = [0, 1, 2, 3];
+  const avatarColors = [
+    Colors.dark.primary,
+    Colors.dark.patAccent,
+    Colors.dark.info,
+    Colors.dark.success,
+  ];
 
   return (
-    <KeyboardAwareScrollViewCompat
-      style={{ flex: 1, backgroundColor: theme.backgroundRoot }}
-      contentContainerStyle={{
-        paddingTop: headerHeight + Spacing.xl,
-        paddingBottom: tabBarHeight + Spacing.xl,
-        paddingHorizontal: Spacing.lg,
-      }}
-      scrollIndicatorInsets={{ bottom: insets.bottom }}
-    />
+    <ThemedView style={styles.container}>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: insets.top + Spacing.xl,
+            paddingBottom: tabBarHeight + Spacing.fabSize + Spacing["2xl"],
+          },
+        ]}
+        scrollIndicatorInsets={{ bottom: insets.bottom }}
+      >
+        <ThemedText type="h2" style={styles.screenTitle}>
+          Profile
+        </ThemedText>
+
+        <Animated.View entering={FadeInDown.delay(100)}>
+          <Card style={styles.profileCard} elevation={1}>
+            <View style={styles.avatarSection}>
+              <View
+                style={[
+                  styles.avatar,
+                  { backgroundColor: avatarColors[user?.avatarIndex ?? 0] },
+                ]}
+              >
+                <Feather name="user" size={32} color={Colors.dark.text} />
+              </View>
+              <View style={styles.profileInfo}>
+                <ThemedText type="h3">
+                  {user?.displayName || "Athlete"}
+                </ThemedText>
+                <ThemedText type="small" style={styles.emailText}>
+                  {user?.email}
+                </ThemedText>
+              </View>
+            </View>
+            <View style={styles.avatarPicker}>
+              <ThemedText type="small" style={styles.avatarLabel}>
+                Change Avatar
+              </ThemedText>
+              <View style={styles.avatarOptions}>
+                {avatarOptions.map((index) => (
+                  <Pressable
+                    key={index}
+                    onPress={() =>
+                      updateUser({ avatarIndex: index })
+                    }
+                    style={[
+                      styles.avatarOption,
+                      { backgroundColor: avatarColors[index] },
+                      user?.avatarIndex === index && styles.avatarOptionSelected,
+                    ]}
+                  >
+                    <Feather name="user" size={16} color={Colors.dark.text} />
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          </Card>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(200)}>
+          <Card style={styles.profileCard} elevation={1}>
+            <ThemedText type="h4" style={styles.sectionTitle}>
+              Training Profile
+            </ThemedText>
+            <View style={styles.profileStats}>
+              <View style={styles.profileStat}>
+                <ThemedText type="h3" style={styles.profileStatValue}>
+                  {user?.onboardingData?.trainingDaysPerWeek ?? 4}
+                </ThemedText>
+                <ThemedText type="small" style={styles.profileStatLabel}>
+                  Days/Week
+                </ThemedText>
+              </View>
+              <View style={styles.profileStatDivider} />
+              <View style={styles.profileStat}>
+                <ThemedText type="h3" style={styles.profileStatValue}>
+                  {user?.onboardingData?.primaryGoal ?? "Strength"}
+                </ThemedText>
+                <ThemedText type="small" style={styles.profileStatLabel}>
+                  Goal
+                </ThemedText>
+              </View>
+            </View>
+          </Card>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(300)}>
+          <ThemedText type="h4" style={styles.settingsTitle}>
+            Settings
+          </ThemedText>
+
+          <Card style={styles.settingsCard} elevation={1}>
+            <SettingsRow
+              icon="mic"
+              label="Voice Coaching"
+              description="Enable Pat's voice guidance during workouts"
+            >
+              <Switch
+                value={voiceEnabled}
+                onValueChange={handleVoiceToggle}
+                trackColor={{
+                  false: Colors.dark.backgroundSecondary,
+                  true: Colors.dark.primary,
+                }}
+                thumbColor={Colors.dark.text}
+              />
+            </SettingsRow>
+
+            <View style={styles.settingsDivider} />
+
+            <SettingsRow
+              icon="bell"
+              label="Notifications"
+              description="Workout reminders and updates"
+            >
+              <Switch
+                value={notificationsEnabled}
+                onValueChange={handleNotificationsToggle}
+                trackColor={{
+                  false: Colors.dark.backgroundSecondary,
+                  true: Colors.dark.primary,
+                }}
+                thumbColor={Colors.dark.text}
+              />
+            </SettingsRow>
+
+            <View style={styles.settingsDivider} />
+
+            <SettingsRow icon="hash" label="Units" description="Weight display">
+              <View style={styles.unitsToggle}>
+                <Pressable
+                  onPress={() => handleUnitsChange("kg")}
+                  style={[
+                    styles.unitButton,
+                    units === "kg" && styles.unitButtonActive,
+                  ]}
+                >
+                  <ThemedText
+                    type="small"
+                    style={[
+                      styles.unitText,
+                      units === "kg" && styles.unitTextActive,
+                    ]}
+                  >
+                    kg
+                  </ThemedText>
+                </Pressable>
+                <Pressable
+                  onPress={() => handleUnitsChange("lbs")}
+                  style={[
+                    styles.unitButton,
+                    units === "lbs" && styles.unitButtonActive,
+                  ]}
+                >
+                  <ThemedText
+                    type="small"
+                    style={[
+                      styles.unitText,
+                      units === "lbs" && styles.unitTextActive,
+                    ]}
+                  >
+                    lbs
+                  </ThemedText>
+                </Pressable>
+              </View>
+            </SettingsRow>
+          </Card>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(400)}>
+          <Card style={styles.settingsCard} elevation={1}>
+            <Pressable
+              onPress={handleLogout}
+              style={styles.dangerRow}
+            >
+              <Feather name="log-out" size={20} color={Colors.dark.danger} />
+              <ThemedText type="body" style={styles.dangerText}>
+                Log Out
+              </ThemedText>
+            </Pressable>
+
+            <View style={styles.settingsDivider} />
+
+            <Pressable
+              onPress={handleDeleteAccount}
+              style={styles.dangerRow}
+            >
+              <Feather name="trash-2" size={20} color={Colors.dark.danger} />
+              <ThemedText type="body" style={styles.dangerText}>
+                Delete Account
+              </ThemedText>
+            </Pressable>
+          </Card>
+        </Animated.View>
+
+        <ThemedText type="small" style={styles.versionText}>
+          Workout Forge v1.0.0
+        </ThemedText>
+      </ScrollView>
+    </ThemedView>
   );
 }
+
+function SettingsRow({
+  icon,
+  label,
+  description,
+  children,
+}: {
+  icon: string;
+  label: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={styles.settingsRow}>
+      <View style={styles.settingsIcon}>
+        <Feather name={icon as any} size={20} color={Colors.dark.textSecondary} />
+      </View>
+      <View style={styles.settingsInfo}>
+        <ThemedText type="body">{label}</ThemedText>
+        {description ? (
+          <ThemedText type="small" style={styles.settingsDescription}>
+            {description}
+          </ThemedText>
+        ) : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.dark.backgroundRoot,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: Spacing.lg,
+  },
+  screenTitle: {
+    marginBottom: Spacing.lg,
+  },
+  profileCard: {
+    marginBottom: Spacing.lg,
+  },
+  avatarSection: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: Spacing.lg,
+  },
+  avatar: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: Spacing.lg,
+  },
+  profileInfo: {
+    flex: 1,
+  },
+  emailText: {
+    color: Colors.dark.textSecondary,
+    marginTop: Spacing.xs,
+  },
+  avatarPicker: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.dark.divider,
+    paddingTop: Spacing.lg,
+  },
+  avatarLabel: {
+    color: Colors.dark.textSecondary,
+    marginBottom: Spacing.sm,
+  },
+  avatarOptions: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+  },
+  avatarOption: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  avatarOptionSelected: {
+    borderColor: Colors.dark.text,
+  },
+  sectionTitle: {
+    marginBottom: Spacing.md,
+  },
+  profileStats: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  profileStat: {
+    flex: 1,
+    alignItems: "center",
+  },
+  profileStatValue: {
+    color: Colors.dark.primary,
+  },
+  profileStatLabel: {
+    color: Colors.dark.textSecondary,
+    marginTop: Spacing.xs,
+  },
+  profileStatDivider: {
+    width: 1,
+    height: 40,
+    backgroundColor: Colors.dark.divider,
+  },
+  settingsTitle: {
+    marginBottom: Spacing.md,
+  },
+  settingsCard: {
+    marginBottom: Spacing.lg,
+    paddingVertical: Spacing.sm,
+  },
+  settingsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+  },
+  settingsIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: Spacing.md,
+  },
+  settingsInfo: {
+    flex: 1,
+  },
+  settingsDescription: {
+    color: Colors.dark.textSecondary,
+    marginTop: 2,
+  },
+  settingsDivider: {
+    height: 1,
+    backgroundColor: Colors.dark.divider,
+    marginLeft: 60,
+  },
+  unitsToggle: {
+    flexDirection: "row",
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.xs,
+    padding: 2,
+  },
+  unitButton: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.xs,
+  },
+  unitButtonActive: {
+    backgroundColor: Colors.dark.primary,
+  },
+  unitText: {
+    color: Colors.dark.textSecondary,
+  },
+  unitTextActive: {
+    color: Colors.dark.text,
+    fontWeight: "600",
+  },
+  dangerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.md,
+    gap: Spacing.md,
+  },
+  dangerText: {
+    color: Colors.dark.danger,
+  },
+  versionText: {
+    color: Colors.dark.textSecondary,
+    textAlign: "center",
+    marginTop: Spacing.lg,
+  },
+});
