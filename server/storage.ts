@@ -61,6 +61,13 @@ export interface IStorage {
   // Gamification
   getGamificationStats(userId: string): Promise<GamificationStat | undefined>;
   createOrUpdateGamificationStats(stats: InsertGamificationStat): Promise<GamificationStat>;
+  calculateUserStats(userId: string): Promise<{
+    totalVolumeKg: number;
+    sessionsCompleted: number;
+    streakDays: number;
+    xpPoints: number;
+  }>;
+  getPersonalRecords(userId: string): Promise<any[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -202,6 +209,97 @@ export class DatabaseStorage implements IStorage {
 
     const [created] = await db.insert(gamificationStats).values(stats).returning();
     return created;
+  }
+
+  async calculateUserStats(userId: string): Promise<{
+    totalVolumeKg: number;
+    sessionsCompleted: number;
+    streakDays: number;
+    xpPoints: number;
+  }> {
+    const userSessions = await db.select().from(sessions)
+      .where(and(eq(sessions.userId, userId), eq(sessions.status, "completed")));
+
+    const totalVolumeKg = userSessions.reduce((acc, s) => {
+      return acc + parseFloat(s.totalVolumeKg || "0");
+    }, 0);
+
+    const sessionsCompleted = userSessions.length;
+
+    let streakDays = 0;
+    if (userSessions.length > 0) {
+      const sortedSessions = userSessions.sort((a, b) => 
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      let currentDate = today;
+      for (const session of sortedSessions) {
+        const sessionDate = new Date(session.createdAt);
+        sessionDate.setHours(0, 0, 0, 0);
+
+        const dayDiff = Math.floor((currentDate.getTime() - sessionDate.getTime()) / (1000 * 60 * 60 * 24));
+        
+        if (dayDiff <= 1) {
+          streakDays++;
+          currentDate = sessionDate;
+        } else {
+          break;
+        }
+      }
+    }
+
+    const xpPoints = sessionsCompleted * 100 + Math.floor(totalVolumeKg / 100);
+
+    return {
+      totalVolumeKg,
+      sessionsCompleted,
+      streakDays,
+      xpPoints,
+    };
+  }
+
+  async getPersonalRecords(userId: string): Promise<any[]> {
+    const userSessions = await db.select().from(sessions)
+      .where(and(eq(sessions.userId, userId), eq(sessions.status, "completed")));
+
+    const prMap = new Map<string, { exerciseId: string; exerciseName: string; weightKg: number; createdAt: Date }>();
+
+    for (const session of userSessions) {
+      const sessionExs = await db.select().from(sessionExercises)
+        .where(eq(sessionExercises.sessionId, session.id));
+
+      for (const se of sessionExs) {
+        const sets = await db.select().from(exerciseSets)
+          .where(eq(exerciseSets.sessionExerciseId, se.id));
+
+        const exercise = await db.select().from(exerciseLibrary)
+          .where(eq(exerciseLibrary.id, se.exerciseId))
+          .limit(1);
+
+        const exerciseName = exercise[0]?.name || "Unknown";
+
+        for (const set of sets) {
+          const weight = parseFloat(set.weightKg || "0");
+          const existing = prMap.get(se.exerciseId);
+
+          if (!existing || weight > existing.weightKg) {
+            prMap.set(se.exerciseId, {
+              exerciseId: se.exerciseId,
+              exerciseName,
+              weightKg: weight,
+              createdAt: set.createdAt,
+            });
+          }
+        }
+      }
+    }
+
+    return Array.from(prMap.values())
+      .sort((a, b) => b.weightKg - a.weightKg)
+      .slice(0, 10);
   }
 }
 

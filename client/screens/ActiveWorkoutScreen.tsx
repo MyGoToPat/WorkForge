@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   View,
   StyleSheet,
@@ -6,6 +6,8 @@ import {
   TextInput,
   Pressable,
   Alert,
+  ActivityIndicator,
+  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -20,75 +22,49 @@ import Animated, {
   withTiming,
   withSpring,
 } from "react-native-reanimated";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { useAuth } from "@/hooks/useAuth";
-import { apiRequest } from "@/lib/query-client";
+import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { Spacing, BorderRadius, Colors, Typography } from "@/constants/theme";
 
 interface WorkoutExercise {
   id: string;
+  sessionExerciseId?: string;
+  exerciseId: string;
   name: string;
   muscleTarget: string;
   plannedSets: number;
+  plannedReps?: number;
+  plannedIntensity?: string;
   completedSets: number;
-  sets: { weight: number; reps: number; rpe?: number }[];
+  sets: { id?: string; weight: number; reps: number; rpe?: number; setIndex: number }[];
 }
 
-const MOCK_EXERCISES: WorkoutExercise[] = [
-  {
-    id: "1",
-    name: "Bench Press",
-    muscleTarget: "Chest",
-    plannedSets: 4,
-    completedSets: 0,
-    sets: [],
-  },
-  {
-    id: "2",
-    name: "Incline Dumbbell Press",
-    muscleTarget: "Chest",
-    plannedSets: 3,
-    completedSets: 0,
-    sets: [],
-  },
-  {
-    id: "3",
-    name: "Cable Fly",
-    muscleTarget: "Chest",
-    plannedSets: 3,
-    completedSets: 0,
-    sets: [],
-  },
-  {
-    id: "4",
-    name: "Overhead Press",
-    muscleTarget: "Shoulders",
-    plannedSets: 3,
-    completedSets: 0,
-    sets: [],
-  },
-  {
-    id: "5",
-    name: "Tricep Pushdown",
-    muscleTarget: "Arms",
-    plannedSets: 3,
-    completedSets: 0,
-    sets: [],
-  },
-];
+interface GeneratedWorkout {
+  exercises: {
+    exerciseId: string;
+    sets: number;
+    reps: number;
+    intensity: string;
+  }[];
+  notes: string;
+}
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export default function ActiveWorkoutScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
-  const [exercises, setExercises] = useState<WorkoutExercise[]>(MOCK_EXERCISES);
+  
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [exercises, setExercises] = useState<WorkoutExercise[]>([]);
   const [currentExerciseIndex, setCurrentExerciseIndex] = useState(0);
   const [weight, setWeight] = useState("");
   const [reps, setReps] = useState("");
@@ -98,6 +74,12 @@ export default function ActiveWorkoutScreen() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [patMessage, setPatMessage] = useState("");
   const [isPatSpeaking, setIsPatSpeaking] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(true);
+  const [workoutNotes, setWorkoutNotes] = useState("");
+  const [showPainModal, setShowPainModal] = useState(false);
+  const [selectedPainArea, setSelectedPainArea] = useState<string | null>(null);
+  const [painLevel, setPainLevel] = useState(3);
+  const [isSubstituting, setIsSubstituting] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const restTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -106,7 +88,65 @@ export default function ActiveWorkoutScreen() {
     transform: [{ scale: patPulse.value }],
   }));
 
+  const { data: exerciseLibrary } = useQuery<any[]>({
+    queryKey: ["/api/exercises"],
+  });
+
+  const createSessionMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/sessions", {
+        userId: user?.id,
+        status: "active",
+      });
+      return response.json();
+    },
+  });
+
+  const createSessionExerciseMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await apiRequest("POST", "/api/session-exercises", data);
+      return response.json();
+    },
+  });
+
+  const logSetMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await apiRequest("POST", "/api/exercise-sets", data);
+      return response.json();
+    },
+  });
+
+  const updateSessionMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      const response = await apiRequest("PATCH", `/api/sessions/${id}`, data);
+      return response.json();
+    },
+  });
+
+  const substituteExerciseMutation = useMutation({
+    mutationFn: async (data: { exerciseId: string; painArea: string; painLevel: number }) => {
+      const response = await apiRequest("POST", "/api/pat/substitute-exercise", data);
+      return response.json();
+    },
+  });
+
+  const generateWorkoutMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/pat/generate-workout", {
+        userProfile: {
+          trainingAge: user?.onboardingData?.trainingAge,
+          primaryGoal: user?.onboardingData?.primaryGoal || "strength",
+          availableEquipment: user?.onboardingData?.availableEquipment || ["barbell", "dumbbells"],
+          trainingDaysPerWeek: user?.onboardingData?.trainingDaysPerWeek || 4,
+        },
+      });
+      return response.json();
+    },
+  });
+
   useEffect(() => {
+    initializeWorkout();
+    
     timerRef.current = setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
@@ -116,6 +156,92 @@ export default function ActiveWorkoutScreen() {
       if (restTimerRef.current) clearInterval(restTimerRef.current);
     };
   }, []);
+
+  const initializeWorkout = async () => {
+    if (!user?.id || !exerciseLibrary?.length) {
+      setTimeout(initializeWorkout, 500);
+      return;
+    }
+
+    setIsGenerating(true);
+    try {
+      const session = await createSessionMutation.mutateAsync();
+      setSessionId(session.id);
+
+      const workout: GeneratedWorkout = await generateWorkoutMutation.mutateAsync();
+      setWorkoutNotes(workout.notes);
+
+      const exerciseMap = new Map(exerciseLibrary.map(e => [e.id, e]));
+      const workoutExercises: WorkoutExercise[] = [];
+
+      for (let i = 0; i < workout.exercises.length; i++) {
+        const planItem = workout.exercises[i];
+        const exerciseInfo = exerciseMap.get(planItem.exerciseId);
+        
+        if (!exerciseInfo) continue;
+
+        const sessionExercise = await createSessionExerciseMutation.mutateAsync({
+          sessionId: session.id,
+          exerciseId: planItem.exerciseId,
+          orderIndex: i,
+          plannedSets: planItem.sets,
+          plannedReps: planItem.reps,
+          plannedIntensity: planItem.intensity,
+        });
+
+        workoutExercises.push({
+          id: exerciseInfo.id,
+          sessionExerciseId: sessionExercise.id,
+          exerciseId: planItem.exerciseId,
+          name: exerciseInfo.name,
+          muscleTarget: exerciseInfo.muscleTarget,
+          plannedSets: planItem.sets,
+          plannedReps: planItem.reps,
+          plannedIntensity: planItem.intensity,
+          completedSets: 0,
+          sets: [],
+        });
+      }
+
+      if (workoutExercises.length === 0) {
+        const fallbackExercises = exerciseLibrary.slice(0, 5);
+        for (let i = 0; i < fallbackExercises.length; i++) {
+          const ex = fallbackExercises[i];
+          const sessionExercise = await createSessionExerciseMutation.mutateAsync({
+            sessionId: session.id,
+            exerciseId: ex.id,
+            orderIndex: i,
+            plannedSets: 3,
+            plannedReps: 10,
+            plannedIntensity: "RPE 7-8",
+          });
+
+          workoutExercises.push({
+            id: ex.id,
+            sessionExerciseId: sessionExercise.id,
+            exerciseId: ex.id,
+            name: ex.name,
+            muscleTarget: ex.muscleTarget,
+            plannedSets: 3,
+            plannedReps: 10,
+            plannedIntensity: "RPE 7-8",
+            completedSets: 0,
+            sets: [],
+          });
+        }
+      }
+
+      setExercises(workoutExercises);
+      setPatMessage(workout.notes || "Let's get started! Focus on form and controlled tempo.");
+      setIsPatSpeaking(true);
+      setTimeout(() => setIsPatSpeaking(false), 5000);
+    } catch (error) {
+      console.error("Failed to generate workout:", error);
+      setPatMessage("Ready to train! Log your sets as you complete them.");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
 
   useEffect(() => {
     if (isPatSpeaking) {
@@ -159,38 +285,63 @@ export default function ActiveWorkoutScreen() {
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
-  const handleLogSet = () => {
+  const handleLogSet = async () => {
     if (!weight || !reps) {
       Alert.alert("Missing Data", "Please enter weight and reps");
       return;
     }
 
-    const newSet = {
-      weight: parseFloat(weight),
-      reps: parseInt(reps, 10),
-      rpe,
-    };
+    if (!currentExercise?.sessionExerciseId) {
+      Alert.alert("Error", "Session not initialized properly");
+      return;
+    }
 
-    setExercises((prev) =>
-      prev.map((ex, idx) =>
-        idx === currentExerciseIndex
-          ? {
-              ...ex,
-              sets: [...ex.sets, newSet],
-              completedSets: ex.completedSets + 1,
-            }
-          : ex
-      )
-    );
+    const newSetIndex = currentExercise.sets.length;
+    const weightKg = parseFloat(weight);
+    const repCount = parseInt(reps, 10);
 
-    setWeight("");
-    setReps("");
-    startRestTimer();
+    try {
+      const savedSet = await logSetMutation.mutateAsync({
+        sessionExerciseId: currentExercise.sessionExerciseId,
+        setIndex: newSetIndex,
+        weightKg: weightKg.toString(),
+        reps: repCount,
+        rpe: rpe.toString(),
+        restSeconds: 90,
+      });
 
-    if (currentExercise.completedSets + 1 < currentExercise.plannedSets) {
-      patChatMutation.mutate(
-        `I just completed set ${currentExercise.completedSets + 1} of ${currentExercise.name} with ${weight}kg for ${reps} reps at RPE ${rpe}. Any feedback?`
+      const newSet = {
+        id: savedSet.id,
+        weight: weightKg,
+        reps: repCount,
+        rpe,
+        setIndex: newSetIndex,
+      };
+
+      setExercises((prev) =>
+        prev.map((ex, idx) =>
+          idx === currentExerciseIndex
+            ? {
+                ...ex,
+                sets: [...ex.sets, newSet],
+                completedSets: ex.completedSets + 1,
+              }
+            : ex
+        )
       );
+
+      setWeight("");
+      setReps("");
+      startRestTimer();
+
+      if (currentExercise.completedSets + 1 < currentExercise.plannedSets) {
+        patChatMutation.mutate(
+          `I just completed set ${currentExercise.completedSets + 1} of ${currentExercise.name} with ${weight}kg for ${reps} reps at RPE ${rpe}. Any feedback?`
+        );
+      }
+    } catch (error) {
+      console.error("Failed to log set:", error);
+      Alert.alert("Error", "Failed to save set. Please try again.");
     }
   };
 
@@ -226,25 +377,113 @@ export default function ActiveWorkoutScreen() {
     }
   };
 
-  const handleEndWorkout = () => {
+  const handleEndWorkout = async () => {
+    const totalVolume = exercises.reduce(
+      (acc, ex) =>
+        acc + ex.sets.reduce((setAcc, set) => setAcc + set.weight * set.reps, 0),
+      0
+    );
+
     Alert.alert(
       "End Workout?",
-      "Are you sure you want to finish this session?",
+      `Total volume: ${Math.round(totalVolume).toLocaleString()}kg\nAre you sure you want to finish?`,
       [
         { text: "Continue", style: "cancel" },
         {
           text: "End Workout",
           style: "destructive",
-          onPress: () => navigation.goBack(),
+          onPress: async () => {
+            if (sessionId) {
+              try {
+                await updateSessionMutation.mutateAsync({
+                  id: sessionId,
+                  data: {
+                    status: "completed",
+                    endTime: new Date().toISOString(),
+                    totalVolumeKg: totalVolume.toString(),
+                  },
+                });
+                queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+                queryClient.invalidateQueries({ queryKey: ["/api/gamification"] });
+              } catch (error) {
+                console.error("Failed to update session:", error);
+              }
+            }
+            navigation.goBack();
+          },
         },
       ]
     );
   };
 
   const handlePatPress = () => {
-    patChatMutation.mutate(
-      "Hey Pat, give me a quick tip for my current exercise"
-    );
+    if (Platform.OS === "web") {
+      Alert.alert(
+        "Voice Commands",
+        "Voice interaction with Pat is available in Expo Go on your phone. Scan the QR code to try it!\n\nFor now, Pat will give you a text-based coaching tip.",
+        [
+          { text: "Got it", onPress: () => patChatMutation.mutate("Hey Pat, give me a quick tip for my current exercise") }
+        ]
+      );
+    } else {
+      patChatMutation.mutate(
+        "Hey Pat, give me a quick tip for my current exercise"
+      );
+    }
+  };
+
+  const PAIN_AREAS = [
+    { id: "shoulder", label: "Shoulder", icon: "target" },
+    { id: "elbow", label: "Elbow", icon: "activity" },
+    { id: "wrist", label: "Wrist", icon: "circle" },
+    { id: "lower_back", label: "Lower Back", icon: "anchor" },
+    { id: "knee", label: "Knee", icon: "life-buoy" },
+    { id: "hip", label: "Hip", icon: "maximize" },
+    { id: "neck", label: "Neck", icon: "chevrons-up" },
+    { id: "other", label: "Other", icon: "plus-circle" },
+  ];
+
+  const handlePainReport = async () => {
+    if (!selectedPainArea || !currentExercise) return;
+    
+    setIsSubstituting(true);
+    setShowPainModal(false);
+    
+    try {
+      const result = await substituteExerciseMutation.mutateAsync({
+        exerciseId: currentExercise.exerciseId,
+        painArea: selectedPainArea,
+        painLevel: painLevel,
+      });
+      
+      if (result.substitute) {
+        const substituteExercise = exerciseLibrary?.find(
+          (ex: any) => ex.id === result.substitute.exerciseId || ex.name.toLowerCase() === result.substitute.name?.toLowerCase()
+        );
+        
+        if (substituteExercise) {
+          setExercises(prev => prev.map((ex, idx) => 
+            idx === currentExerciseIndex ? {
+              ...ex,
+              exerciseId: substituteExercise.id,
+              name: substituteExercise.name,
+              muscleTarget: substituteExercise.muscleTarget,
+            } : ex
+          ));
+          setPatMessage(`Switched to ${substituteExercise.name}. ${result.reason}`);
+        } else {
+          setPatMessage(result.reason || "Consider skipping this exercise to avoid aggravating the pain.");
+        }
+      } else {
+        setPatMessage(result.reason || "Consider reducing weight or range of motion.");
+      }
+    } catch (error) {
+      setPatMessage("I recommend reducing the weight or skipping this exercise if pain persists.");
+    } finally {
+      setIsSubstituting(false);
+      setSelectedPainArea(null);
+      setPainLevel(3);
+    }
   };
 
   const totalVolume = exercises.reduce(
@@ -252,6 +491,44 @@ export default function ActiveWorkoutScreen() {
       acc + ex.sets.reduce((setAcc, set) => setAcc + set.weight * set.reps, 0),
     0
   );
+
+  if (isGenerating) {
+    return (
+      <ThemedView style={styles.container}>
+        <View style={[styles.loadingContainer, { paddingTop: insets.top + Spacing.xl }]}>
+          <View style={styles.patLoadingIcon}>
+            <Feather name="cpu" size={48} color={Colors.dark.patAccent} />
+          </View>
+          <ActivityIndicator size="large" color={Colors.dark.primary} style={{ marginTop: Spacing.xl }} />
+          <ThemedText type="h3" style={styles.loadingTitle}>
+            Pat is designing your workout
+          </ThemedText>
+          <ThemedText type="body" style={styles.loadingSubtitle}>
+            Analyzing your goals and recovery status...
+          </ThemedText>
+        </View>
+      </ThemedView>
+    );
+  }
+
+  if (exercises.length === 0) {
+    return (
+      <ThemedView style={styles.container}>
+        <View style={[styles.loadingContainer, { paddingTop: insets.top + Spacing.xl }]}>
+          <Feather name="alert-circle" size={48} color={Colors.dark.warning} />
+          <ThemedText type="h3" style={styles.loadingTitle}>
+            No exercises available
+          </ThemedText>
+          <ThemedText type="body" style={styles.loadingSubtitle}>
+            Please check exercise library setup
+          </ThemedText>
+          <Button onPress={() => navigation.goBack()} style={{ marginTop: Spacing.xl }}>
+            Go Back
+          </Button>
+        </View>
+      </ThemedView>
+    );
+  }
 
   return (
     <ThemedView style={styles.container}>
@@ -265,16 +542,24 @@ export default function ActiveWorkoutScreen() {
             {formatTime(elapsedSeconds)}
           </ThemedText>
         </View>
-        <AnimatedPressable
-          onPress={handlePatPress}
-          style={[styles.patButton, patAnimatedStyle]}
-        >
-          <Feather
-            name="mic"
-            size={20}
-            color={isPatSpeaking ? Colors.dark.patAccent : Colors.dark.text}
-          />
-        </AnimatedPressable>
+        <View style={styles.headerButtons}>
+          <Pressable
+            onPress={() => setShowPainModal(true)}
+            style={styles.painButton}
+          >
+            <Feather name="alert-triangle" size={18} color={Colors.dark.warning} />
+          </Pressable>
+          <AnimatedPressable
+            onPress={handlePatPress}
+            style={[styles.patButton, patAnimatedStyle]}
+          >
+            <Feather
+              name="mic"
+              size={20}
+              color={isPatSpeaking ? Colors.dark.patAccent : Colors.dark.text}
+            />
+          </AnimatedPressable>
+        </View>
       </View>
 
       {patMessage ? (
@@ -304,7 +589,7 @@ export default function ActiveWorkoutScreen() {
         <Animated.View entering={FadeInDown.delay(100)}>
           <Card style={styles.currentExerciseCard} elevation={2}>
             <View style={styles.exerciseHeader}>
-              <View>
+              <View style={{ flex: 1 }}>
                 <ThemedText type="small" style={styles.exerciseLabel}>
                   Current Exercise
                 </ThemedText>
@@ -312,6 +597,11 @@ export default function ActiveWorkoutScreen() {
                 <ThemedText type="small" style={styles.muscleTarget}>
                   {currentExercise.muscleTarget}
                 </ThemedText>
+                {currentExercise.plannedIntensity ? (
+                  <ThemedText type="small" style={styles.intensityTarget}>
+                    Target: {currentExercise.plannedReps} reps @ {currentExercise.plannedIntensity}
+                  </ThemedText>
+                ) : null}
               </View>
               <View style={styles.setProgress}>
                 <ThemedText type="h1" style={styles.setCount}>
@@ -326,7 +616,7 @@ export default function ActiveWorkoutScreen() {
             {currentExercise.sets.length > 0 && (
               <View style={styles.previousSets}>
                 <ThemedText type="small" style={styles.previousLabel}>
-                  Previous sets:
+                  Completed sets:
                 </ThemedText>
                 <View style={styles.setsRow}>
                   {currentExercise.sets.map((set, idx) => (
@@ -427,8 +717,12 @@ export default function ActiveWorkoutScreen() {
                 </View>
               </View>
 
-              <Button onPress={handleLogSet} style={styles.logButton}>
-                Log Set
+              <Button 
+                onPress={handleLogSet} 
+                style={styles.logButton}
+                disabled={logSetMutation.isPending}
+              >
+                {logSetMutation.isPending ? "Saving..." : "Log Set"}
               </Button>
             </Card>
           </Animated.View>
@@ -445,7 +739,7 @@ export default function ActiveWorkoutScreen() {
                     </ThemedText>
                     <ThemedText type="h4">{nextExercise.name}</ThemedText>
                     <ThemedText type="small" style={styles.nextSets}>
-                      {nextExercise.plannedSets} sets
+                      {nextExercise.plannedSets} sets x {nextExercise.plannedReps || "?"} reps
                     </ThemedText>
                   </View>
                   <Feather
@@ -488,6 +782,88 @@ export default function ActiveWorkoutScreen() {
             </Button>
           )}
       </ScrollView>
+
+      {showPainModal && (
+        <View style={[styles.modalOverlay, { paddingTop: insets.top }]}>
+          <Animated.View 
+            entering={FadeInDown.duration(300)}
+            style={styles.painModal}
+          >
+            <View style={styles.painModalHeader}>
+              <ThemedText type="h3">Report Pain</ThemedText>
+              <Pressable onPress={() => setShowPainModal(false)}>
+                <Feather name="x" size={24} color={Colors.dark.text} />
+              </Pressable>
+            </View>
+            
+            <ThemedText type="body" style={styles.painDescription}>
+              Pat will suggest an alternative exercise that avoids the affected area.
+            </ThemedText>
+
+            <ThemedText type="small" style={styles.painSectionLabel}>
+              Pain Location
+            </ThemedText>
+            <View style={styles.painAreasGrid}>
+              {PAIN_AREAS.map((area) => (
+                <Pressable
+                  key={area.id}
+                  onPress={() => setSelectedPainArea(area.id)}
+                  style={[
+                    styles.painAreaButton,
+                    selectedPainArea === area.id && styles.painAreaButtonActive,
+                  ]}
+                >
+                  <Feather
+                    name={area.icon as any}
+                    size={20}
+                    color={selectedPainArea === area.id ? Colors.dark.text : Colors.dark.textSecondary}
+                  />
+                  <ThemedText
+                    type="small"
+                    style={[
+                      styles.painAreaLabel,
+                      selectedPainArea === area.id && styles.painAreaLabelActive,
+                    ]}
+                  >
+                    {area.label}
+                  </ThemedText>
+                </Pressable>
+              ))}
+            </View>
+
+            <ThemedText type="small" style={styles.painSectionLabel}>
+              Pain Level: {painLevel}/5
+            </ThemedText>
+            <View style={styles.painLevelRow}>
+              {[1, 2, 3, 4, 5].map((level) => (
+                <Pressable
+                  key={level}
+                  onPress={() => setPainLevel(level)}
+                  style={[
+                    styles.painLevelButton,
+                    painLevel >= level && styles.painLevelButtonActive,
+                    level <= 2 && painLevel >= level && { backgroundColor: Colors.dark.success },
+                    level === 3 && painLevel >= level && { backgroundColor: Colors.dark.warning },
+                    level >= 4 && painLevel >= level && { backgroundColor: Colors.dark.danger },
+                  ]}
+                >
+                  <ThemedText type="small" style={styles.painLevelText}>
+                    {level}
+                  </ThemedText>
+                </Pressable>
+              ))}
+            </View>
+
+            <Button
+              onPress={handlePainReport}
+              style={styles.painSubmitButton}
+              disabled={!selectedPainArea || isSubstituting}
+            >
+              {isSubstituting ? "Finding Alternative..." : "Get Exercise Alternative"}
+            </Button>
+          </Animated.View>
+        </View>
+      )}
     </ThemedView>
   );
 }
@@ -496,6 +872,31 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.dark.backgroundRoot,
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: Spacing.xl,
+  },
+  patLoadingIcon: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: Colors.dark.patAccent,
+  },
+  loadingTitle: {
+    marginTop: Spacing.lg,
+    textAlign: "center",
+  },
+  loadingSubtitle: {
+    color: Colors.dark.textSecondary,
+    marginTop: Spacing.sm,
+    textAlign: "center",
   },
   header: {
     flexDirection: "row",
@@ -577,6 +978,10 @@ const styles = StyleSheet.create({
   },
   muscleTarget: {
     color: Colors.dark.primary,
+    marginTop: Spacing.xs,
+  },
+  intensityTarget: {
+    color: Colors.dark.textSecondary,
     marginTop: Spacing.xs,
   },
   setProgress: {
@@ -740,5 +1145,102 @@ const styles = StyleSheet.create({
   finishButton: {
     marginTop: Spacing.xl,
     backgroundColor: Colors.dark.success,
+  },
+  headerButtons: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  painButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: Colors.dark.warning,
+  },
+  modalOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0, 0, 0, 0.7)",
+    justifyContent: "center",
+    paddingHorizontal: Spacing.lg,
+  },
+  painModal: {
+    backgroundColor: Colors.dark.backgroundDefault,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.xl,
+  },
+  painModalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.lg,
+  },
+  painDescription: {
+    color: Colors.dark.textSecondary,
+    marginBottom: Spacing.xl,
+  },
+  painSectionLabel: {
+    color: Colors.dark.textSecondary,
+    marginBottom: Spacing.md,
+    fontWeight: "600",
+  },
+  painAreasGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+    marginBottom: Spacing.xl,
+  },
+  painAreaButton: {
+    width: "22%",
+    aspectRatio: 1,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  painAreaButtonActive: {
+    borderColor: Colors.dark.warning,
+    backgroundColor: Colors.dark.elevated,
+  },
+  painAreaLabel: {
+    color: Colors.dark.textSecondary,
+    marginTop: Spacing.xs,
+    fontSize: 10,
+    textAlign: "center",
+  },
+  painAreaLabelActive: {
+    color: Colors.dark.text,
+  },
+  painLevelRow: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+    marginBottom: Spacing.xl,
+  },
+  painLevelButton: {
+    flex: 1,
+    height: 44,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  painLevelButtonActive: {
+    backgroundColor: Colors.dark.warning,
+  },
+  painLevelText: {
+    color: Colors.dark.text,
+    fontWeight: "600",
+  },
+  painSubmitButton: {
+    backgroundColor: Colors.dark.warning,
   },
 });

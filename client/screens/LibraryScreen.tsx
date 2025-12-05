@@ -38,129 +38,7 @@ const EQUIPMENT_FILTERS = [
   "Cable",
   "Machine",
   "Bodyweight",
-];
-
-const DEFAULT_EXERCISES: Exercise[] = [
-  {
-    id: "1",
-    name: "Bench Press",
-    muscleTarget: "Chest",
-    movementPattern: "Horizontal Push",
-    equipment: "Barbell",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "2",
-    name: "Incline Dumbbell Press",
-    muscleTarget: "Chest",
-    movementPattern: "Incline Push",
-    equipment: "Dumbbell",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "3",
-    name: "Pull-ups",
-    muscleTarget: "Back",
-    movementPattern: "Vertical Pull",
-    equipment: "Bodyweight",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "4",
-    name: "Barbell Row",
-    muscleTarget: "Back",
-    movementPattern: "Horizontal Pull",
-    equipment: "Barbell",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "5",
-    name: "Squat",
-    muscleTarget: "Legs",
-    movementPattern: "Squat",
-    equipment: "Barbell",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "6",
-    name: "Romanian Deadlift",
-    muscleTarget: "Legs",
-    movementPattern: "Hip Hinge",
-    equipment: "Barbell",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "7",
-    name: "Overhead Press",
-    muscleTarget: "Shoulders",
-    movementPattern: "Vertical Push",
-    equipment: "Barbell",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "8",
-    name: "Lateral Raise",
-    muscleTarget: "Shoulders",
-    movementPattern: "Abduction",
-    equipment: "Dumbbell",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "9",
-    name: "Bicep Curl",
-    muscleTarget: "Arms",
-    movementPattern: "Elbow Flexion",
-    equipment: "Dumbbell",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "10",
-    name: "Tricep Pushdown",
-    muscleTarget: "Arms",
-    movementPattern: "Elbow Extension",
-    equipment: "Cable",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "11",
-    name: "Plank",
-    muscleTarget: "Core",
-    movementPattern: "Anti-Extension",
-    equipment: "Bodyweight",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
-  {
-    id: "12",
-    name: "Cable Crunch",
-    muscleTarget: "Core",
-    movementPattern: "Flexion",
-    equipment: "Cable",
-    videoUrl: null,
-    isUnilateral: false,
-    createdAt: new Date(),
-  },
+  "Kettlebell",
 ];
 
 export default function LibraryScreen() {
@@ -171,11 +49,11 @@ export default function LibraryScreen() {
   const [selectedMuscle, setSelectedMuscle] = useState("All");
   const [selectedEquipment, setSelectedEquipment] = useState("All");
 
-  const { data: exercisesData } = useQuery<Exercise[]>({
+  const { data: exercisesData, isLoading } = useQuery<Exercise[]>({
     queryKey: ["/api/exercises"],
   });
 
-  const exercises = exercisesData ?? DEFAULT_EXERCISES;
+  const exercises = exercisesData ?? [];
 
   const filteredExercises = useMemo(() => {
     return exercises.filter((exercise) => {

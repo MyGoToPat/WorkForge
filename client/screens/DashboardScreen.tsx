@@ -42,6 +42,11 @@ export default function DashboardScreen() {
     enabled: !!user?.id,
   });
 
+  const { data: periodizationData } = useQuery({
+    queryKey: ["/api/periodization/current"],
+    enabled: !!user?.id,
+  });
+
   const { data: sessionsData, refetch: refetchSessions } = useQuery({
     queryKey: ["/api/sessions", user?.id],
     enabled: !!user?.id,
@@ -53,16 +58,25 @@ export default function DashboardScreen() {
     setRefreshing(false);
   }, [refetchReadiness, refetchGamification, refetchSessions]);
 
-  const readinessScore = (readinessData as any)?.score ?? 85;
-  const colorState = (readinessData as any)?.colorState ?? "green";
+  const todayReadiness = readinessData as any;
+  const hasReadinessToday = !!todayReadiness?.createdAt && 
+    new Date(todayReadiness.createdAt).toDateString() === new Date().toDateString();
+  
+  const readinessScore = todayReadiness?.score ?? 75;
+  const colorState = todayReadiness?.colorState ?? "yellow";
+  const hrvValue = todayReadiness?.hrvMs ?? 52;
+  const rhrValue = todayReadiness?.rhrBpm ?? 58;
+  const sleepValue = todayReadiness?.sleepHours ?? 7;
+
   const stats = gamificationData as any ?? {
-    totalVolumeKg: 12500,
-    sessionsCompleted: 12,
-    streakDays: 5,
-    xpPoints: 2400,
+    totalVolumeKg: 0,
+    sessionsCompleted: 0,
+    streakDays: 0,
+    xpPoints: 0,
   };
 
   const recentSessions = (sessionsData as any[])?.slice(0, 5) ?? [];
+  const currentBlock = periodizationData as any;
 
   const getReadinessColor = () => {
     switch (colorState) {
@@ -85,6 +99,40 @@ export default function DashboardScreen() {
 
   const handleStartWorkout = () => {
     navigation.navigate("ActiveWorkout");
+  };
+
+  const handleReadinessPress = () => {
+    navigation.navigate("ReadinessInput");
+  };
+
+  const getBlockIcon = (phase: string): keyof typeof Feather.glyphMap => {
+    switch (phase) {
+      case "hypertrophy":
+        return "maximize";
+      case "strength":
+        return "shield";
+      case "power":
+        return "zap";
+      case "deload":
+        return "feather";
+      default:
+        return "activity";
+    }
+  };
+
+  const getBlockColor = (phase: string): string => {
+    switch (phase) {
+      case "hypertrophy":
+        return Colors.dark.primary;
+      case "strength":
+        return "#8B5CF6";
+      case "power":
+        return Colors.dark.patAccent;
+      case "deload":
+        return Colors.dark.success;
+      default:
+        return Colors.dark.primary;
+    }
   };
 
   return (
@@ -115,7 +163,7 @@ export default function DashboardScreen() {
         </View>
 
         <Animated.View entering={FadeInDown.delay(100)}>
-          <Pressable onPress={handleStartWorkout}>
+          <Pressable onPress={handleReadinessPress}>
             <View
               style={[
                 styles.readinessCard,
@@ -123,10 +171,20 @@ export default function DashboardScreen() {
               ]}
             >
               <View style={styles.readinessHeader}>
-                <View>
-                  <ThemedText type="small" style={styles.readinessLabel}>
-                    Today's Readiness
-                  </ThemedText>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.readinessTitleRow}>
+                    <ThemedText type="small" style={styles.readinessLabel}>
+                      Today's Readiness
+                    </ThemedText>
+                    {!hasReadinessToday && (
+                      <View style={styles.tapToLogBadge}>
+                        <Feather name="edit-2" size={10} color={Colors.dark.primary} />
+                        <ThemedText type="small" style={styles.tapToLogText}>
+                          Tap to log
+                        </ThemedText>
+                      </View>
+                    )}
+                  </View>
                   <ThemedText type="h4" style={{ color: getReadinessColor() }}>
                     {getReadinessText()}
                   </ThemedText>
@@ -144,9 +202,9 @@ export default function DashboardScreen() {
                 </View>
               </View>
               <View style={styles.metricsRow}>
-                <MetricBadge icon="heart" label="HRV" value="52ms" />
-                <MetricBadge icon="activity" label="RHR" value="58bpm" />
-                <MetricBadge icon="moon" label="Sleep" value="7.5h" />
+                <MetricBadge icon="heart" label="HRV" value={`${hrvValue}ms`} />
+                <MetricBadge icon="activity" label="RHR" value={`${rhrValue}bpm`} />
+                <MetricBadge icon="moon" label="Sleep" value={`${sleepValue}h`} />
               </View>
             </View>
           </Pressable>
@@ -160,8 +218,27 @@ export default function DashboardScreen() {
               </View>
               <ThemedText type="h4">Today's Workout</ThemedText>
             </View>
+            {currentBlock && (
+              <View style={styles.blockBadge}>
+                <Feather 
+                  name={getBlockIcon(currentBlock.phase)} 
+                  size={12} 
+                  color={getBlockColor(currentBlock.phase)} 
+                />
+                <ThemedText type="small" style={[styles.blockBadgeText, { color: getBlockColor(currentBlock.phase) }]}>
+                  {currentBlock.name}
+                </ThemedText>
+                <ThemedText type="small" style={styles.blockReps}>
+                  {currentBlock.repRanges} reps
+                </ThemedText>
+              </View>
+            )}
             <ThemedText type="body" style={styles.todayDescription}>
-              Upper Body - Push Focus
+              {currentBlock?.phase === "hypertrophy" ? "Hypertrophy Focus - Volume Building" : 
+               currentBlock?.phase === "strength" ? "Strength Focus - Heavy Compounds" :
+               currentBlock?.phase === "power" ? "Power Focus - Explosive Training" :
+               currentBlock?.phase === "deload" ? "Deload - Recovery Week" :
+               "AI-Designed Session"}
             </ThemedText>
             <View style={styles.todayDetails}>
               <View style={styles.todayDetail}>
@@ -171,9 +248,9 @@ export default function DashboardScreen() {
                 </ThemedText>
               </View>
               <View style={styles.todayDetail}>
-                <Feather name="clock" size={16} color={Colors.dark.textSecondary} />
+                <Feather name="target" size={16} color={Colors.dark.textSecondary} />
                 <ThemedText type="small" style={styles.todayDetailText}>
-                  ~45 min
+                  {currentBlock?.intensityRange || "RPE 7-8"}
                 </ThemedText>
               </View>
             </View>
@@ -355,9 +432,27 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     marginBottom: Spacing.lg,
   },
+  readinessTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    marginBottom: Spacing.xs,
+  },
   readinessLabel: {
     color: Colors.dark.textSecondary,
-    marginBottom: Spacing.xs,
+  },
+  tapToLogBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: Colors.dark.primary + "20",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.sm,
+  },
+  tapToLogText: {
+    color: Colors.dark.primary,
+    fontSize: 10,
   },
   scoreContainer: {
     flexDirection: "row",
@@ -406,6 +501,26 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.dark.backgroundSecondary,
     alignItems: "center",
     justifyContent: "center",
+  },
+  blockBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    backgroundColor: Colors.dark.elevated,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+    alignSelf: "flex-start",
+    marginBottom: Spacing.sm,
+  },
+  blockBadgeText: {
+    fontWeight: "600",
+    fontSize: 12,
+  },
+  blockReps: {
+    color: Colors.dark.textSecondary,
+    marginLeft: Spacing.xs,
+    fontSize: 12,
   },
   todayDescription: {
     color: Colors.dark.textSecondary,

@@ -4,6 +4,7 @@ import MainTabNavigator from "@/navigation/MainTabNavigator";
 import OnboardingScreen from "@/screens/OnboardingScreen";
 import ActiveWorkoutScreen from "@/screens/ActiveWorkoutScreen";
 import ExerciseDetailScreen from "@/screens/ExerciseDetailScreen";
+import ReadinessInputScreen from "@/screens/ReadinessInputScreen";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -12,6 +13,7 @@ export type RootStackParamList = {
   Main: undefined;
   ActiveWorkout: undefined;
   ExerciseDetail: { exerciseId: string };
+  ReadinessInput: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -54,6 +56,15 @@ export default function RootStackNavigator() {
             options={{
               presentation: "modal",
               headerTitle: "Exercise Details",
+            }}
+          />
+          <Stack.Screen
+            name="ReadinessInput"
+            component={ReadinessInputScreen}
+            options={{
+              presentation: "modal",
+              headerShown: false,
+              animation: "slide_from_bottom",
             }}
           />
         </>

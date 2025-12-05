@@ -7,8 +7,8 @@ const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
 });
 
-// the newest OpenAI model is "gpt-5" which was released August 7, 2025. do not change this unless explicitly requested by the user
-const MODEL = "gpt-5";
+// Use gpt-4o for workout generation as it doesn't require excessive reasoning tokens
+const MODEL = "gpt-4o";
 
 export interface PatResponse {
   message: string;
@@ -76,48 +76,129 @@ export async function getPatResponse(
   }
 }
 
+export interface PeriodizationBlock {
+  name: string;
+  phase: "hypertrophy" | "strength" | "power" | "deload";
+  durationWeeks: number;
+  repRanges: string;
+  intensityRange: string;
+  volumeMultiplier: number;
+}
+
+const PERIODIZATION_BLOCKS: PeriodizationBlock[] = [
+  {
+    name: "Hypertrophy Phase",
+    phase: "hypertrophy",
+    durationWeeks: 4,
+    repRanges: "8-12",
+    intensityRange: "RPE 7-8",
+    volumeMultiplier: 1.0,
+  },
+  {
+    name: "Strength Phase",
+    phase: "strength",
+    durationWeeks: 4,
+    repRanges: "4-6",
+    intensityRange: "RPE 8-9",
+    volumeMultiplier: 0.8,
+  },
+  {
+    name: "Power Phase",
+    phase: "power",
+    durationWeeks: 3,
+    repRanges: "2-4",
+    intensityRange: "RPE 9-10",
+    volumeMultiplier: 0.6,
+  },
+  {
+    name: "Deload",
+    phase: "deload",
+    durationWeeks: 1,
+    repRanges: "8-10",
+    intensityRange: "RPE 5-6",
+    volumeMultiplier: 0.5,
+  },
+];
+
+export function getCurrentPeriodizationBlock(weekNumber: number): PeriodizationBlock {
+  const cycleLengthWeeks = PERIODIZATION_BLOCKS.reduce((acc, b) => acc + b.durationWeeks, 0);
+  const weekInCycle = (weekNumber - 1) % cycleLengthWeeks;
+  
+  let cumulativeWeeks = 0;
+  for (const block of PERIODIZATION_BLOCKS) {
+    cumulativeWeeks += block.durationWeeks;
+    if (weekInCycle < cumulativeWeeks) {
+      return block;
+    }
+  }
+  return PERIODIZATION_BLOCKS[0];
+}
+
+export function getPeriodizationPlan(): { blocks: PeriodizationBlock[]; totalWeeks: number } {
+  return {
+    blocks: PERIODIZATION_BLOCKS,
+    totalWeeks: PERIODIZATION_BLOCKS.reduce((acc, b) => acc + b.durationWeeks, 0),
+  };
+}
+
 export async function generateWorkoutPlan(
   userProfile: {
     trainingAge?: number;
     primaryGoal?: string;
     availableEquipment?: string[];
     trainingDaysPerWeek?: number;
+    currentWeek?: number;
   },
   exercises: { id: string; name: string; muscleTarget: string; equipment: string }[]
 ): Promise<{
   exercises: { exerciseId: string; sets: number; reps: number; intensity: string }[];
   notes: string;
+  currentBlock?: PeriodizationBlock;
 }> {
+  const currentWeek = userProfile.currentWeek || 1;
+  const currentBlock = getCurrentPeriodizationBlock(currentWeek);
+  
   try {
+    console.log("Generating workout with", exercises.length, "exercises available");
     const response = await openai.chat.completions.create({
       model: MODEL,
       messages: [
         {
           role: "system",
-          content: `You are Pat, an elite AI strength coach. Generate a single workout session based on the user's profile and available exercises. Return JSON with "exercises" array containing exerciseId, sets, reps, and intensity (as RPE target), plus "notes" with coaching guidance.`,
+          content: `You are Pat, an elite AI strength coach specializing in periodized training. Generate a workout for the current training block. Return JSON with "exercises" array containing exerciseId, sets, reps, and intensity (as RPE target), plus "notes" with coaching guidance.`,
         },
         {
           role: "user",
           content: `User profile: ${JSON.stringify(userProfile)}
-Available exercises: ${JSON.stringify(exercises)}
-Generate a balanced, science-backed workout for today.`,
+Current training block: ${JSON.stringify(currentBlock)}
+Week ${currentWeek} of training
+Available exercises: ${JSON.stringify(exercises.slice(0, 20))}
+Generate a ${currentBlock.phase} focused workout with rep ranges ${currentBlock.repRanges} and intensity ${currentBlock.intensityRange}. Adjust volume by multiplier ${currentBlock.volumeMultiplier}. Select 4-6 exercises.`,
         },
       ],
       response_format: { type: "json_object" },
       max_completion_tokens: 2048,
     });
 
+    console.log("AI response received:", JSON.stringify(response, null, 2).slice(0, 500));
     const content = response.choices[0]?.message?.content;
     if (!content) {
+      console.error("No content in response, full response:", JSON.stringify(response));
       throw new Error("No response from AI");
     }
 
-    return JSON.parse(content);
-  } catch (error) {
-    console.error("Workout plan generation error:", error);
+    const parsed = JSON.parse(content);
+    return {
+      ...parsed,
+      currentBlock,
+    };
+  } catch (error: any) {
+    console.error("Workout plan generation error:", error?.message || error);
+    console.error("Full error:", JSON.stringify(error, null, 2));
     return {
       exercises: [],
       notes: "Unable to generate workout plan. Please try again.",
+      currentBlock,
     };
   }
 }

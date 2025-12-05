@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   View,
   StyleSheet,
@@ -19,9 +19,39 @@ import { useAuth } from "@/hooks/useAuth";
 import { Spacing, BorderRadius, Colors, Typography } from "@/constants/theme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
-const CHART_WIDTH = SCREEN_WIDTH - Spacing.lg * 2;
 
 const TIME_RANGES = ["Week", "Month", "3Mo", "Year"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+interface Session {
+  id: string;
+  userId: string;
+  createdAt: string;
+  endTime?: string;
+  totalVolumeKg?: string;
+  status: string;
+  notes?: string;
+}
+
+interface ExerciseSet {
+  id: string;
+  sessionExerciseId: string;
+  weightKg: string;
+  reps: number;
+  rpe?: string;
+  createdAt: string;
+}
+
+interface SessionExercise {
+  id: string;
+  sessionId: string;
+  exerciseId: string;
+  exercise?: {
+    name: string;
+    muscleTarget: string;
+  };
+  sets?: ExerciseSet[];
+}
 
 export default function AnalyticsScreen() {
   const insets = useSafeAreaInsets();
@@ -29,7 +59,7 @@ export default function AnalyticsScreen() {
   const { user } = useAuth();
   const [selectedRange, setSelectedRange] = useState("Week");
 
-  const { data: sessionsData } = useQuery({
+  const { data: sessionsData } = useQuery<Session[]>({
     queryKey: ["/api/sessions", user?.id],
     enabled: !!user?.id,
   });
@@ -39,38 +69,110 @@ export default function AnalyticsScreen() {
     enabled: !!user?.id,
   });
 
+  const { data: prsData } = useQuery({
+    queryKey: ["/api/prs", user?.id],
+    enabled: !!user?.id,
+  });
+
+  const sessions = sessionsData ?? [];
   const stats = gamificationData as any ?? {
-    totalVolumeKg: 12500,
-    sessionsCompleted: 12,
-    xpPoints: 2400,
+    totalVolumeKg: 0,
+    sessionsCompleted: 0,
+    xpPoints: 0,
+    level: 1,
+    currentLevelXp: 0,
+    xpToNextLevel: 1000,
   };
 
-  const mockVolumeData = [
-    { day: "Mon", value: 2100 },
-    { day: "Tue", value: 0 },
-    { day: "Wed", value: 2800 },
-    { day: "Thu", value: 0 },
-    { day: "Fri", value: 3200 },
-    { day: "Sat", value: 2500 },
-    { day: "Sun", value: 0 },
-  ];
+  const volumeByDay = useMemo(() => {
+    const now = new Date();
+    const dayVolumes: { day: string; value: number; date: Date }[] = [];
 
-  const maxVolume = Math.max(...mockVolumeData.map((d) => d.value), 1);
+    for (let i = 6; i >= 0; i--) {
+      const date = new Date(now);
+      date.setDate(date.getDate() - i);
+      const dayName = DAYS[date.getDay()];
+      dayVolumes.push({ day: dayName, value: 0, date });
+    }
 
-  const mockPRs = [
-    { exercise: "Bench Press", weight: "100kg", date: "Nov 28", isNew: true },
-    { exercise: "Squat", weight: "140kg", date: "Nov 25", isNew: false },
-    { exercise: "Deadlift", weight: "180kg", date: "Nov 20", isNew: false },
-  ];
+    sessions.forEach((session) => {
+      if (session.status !== "completed") return;
+      const sessionDate = new Date(session.createdAt);
+      const volume = parseFloat(session.totalVolumeKg || "0");
 
-  const muscleGroups = [
-    { name: "Chest", sessions: 4, color: Colors.dark.primary },
-    { name: "Back", sessions: 3, color: Colors.dark.info },
-    { name: "Legs", sessions: 2, color: Colors.dark.success },
-    { name: "Shoulders", sessions: 3, color: Colors.dark.warning },
-    { name: "Arms", sessions: 2, color: Colors.dark.patAccent },
-    { name: "Core", sessions: 1, color: Colors.dark.danger },
-  ];
+      const matchingDay = dayVolumes.find(
+        (d) => d.date.toDateString() === sessionDate.toDateString()
+      );
+      if (matchingDay) {
+        matchingDay.value += volume;
+      }
+    });
+
+    return dayVolumes;
+  }, [sessions]);
+
+  const totalWeekVolume = useMemo(() => {
+    return volumeByDay.reduce((acc, d) => acc + d.value, 0);
+  }, [volumeByDay]);
+
+  const maxVolume = Math.max(...volumeByDay.map((d) => d.value), 1);
+
+  const personalRecords = useMemo(() => {
+    const prs = prsData as any[];
+    if (!prs || prs.length === 0) {
+      return [
+        { exercise: "No PRs yet", weight: "—", date: "Start training!", isNew: false },
+      ];
+    }
+    return prs.slice(0, 5).map((pr: any) => ({
+      exercise: pr.exerciseName || "Unknown",
+      weight: `${pr.weightKg}kg`,
+      date: new Date(pr.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      isNew: new Date(pr.createdAt) > new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+    }));
+  }, [prsData]);
+
+  const muscleGroupStats = useMemo(() => {
+    const muscleMap: Record<string, number> = {
+      Chest: 0,
+      Back: 0,
+      Legs: 0,
+      Shoulders: 0,
+      Arms: 0,
+      Core: 0,
+    };
+
+    const colors: Record<string, string> = {
+      Chest: Colors.dark.primary,
+      Back: Colors.dark.info,
+      Legs: Colors.dark.success,
+      Shoulders: Colors.dark.warning,
+      Arms: Colors.dark.patAccent,
+      Core: Colors.dark.danger,
+    };
+
+    sessions.forEach((session) => {
+      if (session.status !== "completed") return;
+      const sessionExercises = (session as any).exercises || [];
+      sessionExercises.forEach((se: any) => {
+        const target = se.exercise?.muscleTarget;
+        if (target && target in muscleMap) {
+          muscleMap[target]++;
+        }
+      });
+    });
+
+    return Object.entries(muscleMap).map(([name, sessions]) => ({
+      name,
+      sessions,
+      color: colors[name],
+    }));
+  }, [sessions]);
+
+  const level = Math.floor((stats.xpPoints || 0) / 1000) + 1;
+  const currentLevelXp = (stats.xpPoints || 0) % 1000;
+  const xpToNextLevel = 1000;
+  const xpProgress = (currentLevelXp / xpToNextLevel) * 100;
 
   return (
     <ThemedView style={styles.container}>
@@ -119,12 +221,12 @@ export default function AnalyticsScreen() {
             <View style={styles.chartHeader}>
               <ThemedText type="h4">Volume Lifted</ThemedText>
               <ThemedText type="stat" style={styles.totalVolume}>
-                {Math.round(stats.totalVolumeKg || 0).toLocaleString()}kg
+                {Math.round(totalWeekVolume).toLocaleString()}kg
               </ThemedText>
             </View>
             <View style={styles.chartContainer}>
-              {mockVolumeData.map((item, index) => (
-                <View key={item.day} style={styles.barContainer}>
+              {volumeByDay.map((item) => (
+                <View key={item.day + item.date.toISOString()} style={styles.barContainer}>
                   <View style={styles.barWrapper}>
                     <View
                       style={[
@@ -142,6 +244,11 @@ export default function AnalyticsScreen() {
                   <ThemedText type="small" style={styles.barLabel}>
                     {item.day}
                   </ThemedText>
+                  {item.value > 0 && (
+                    <ThemedText type="small" style={styles.barValue}>
+                      {Math.round(item.value / 1000)}k
+                    </ThemedText>
+                  )}
                 </View>
               ))}
             </View>
@@ -153,7 +260,7 @@ export default function AnalyticsScreen() {
             Personal Records
           </ThemedText>
           <View style={styles.prList}>
-            {mockPRs.map((pr, index) => (
+            {personalRecords.map((pr, index) => (
               <Card key={index} style={styles.prCard} elevation={1}>
                 <View style={styles.prContent}>
                   <View>
@@ -192,25 +299,34 @@ export default function AnalyticsScreen() {
             Muscle Group Focus
           </ThemedText>
           <Card style={styles.muscleCard} elevation={1}>
-            <View style={styles.muscleGrid}>
-              {muscleGroups.map((muscle) => (
-                <View key={muscle.name} style={styles.muscleItem}>
-                  <View
-                    style={[
-                      styles.muscleIndicator,
-                      { backgroundColor: muscle.color },
-                    ]}
-                  >
-                    <ThemedText type="h4" style={styles.muscleCount}>
-                      {muscle.sessions}
+            {muscleGroupStats.every(m => m.sessions === 0) ? (
+              <View style={styles.emptyMuscle}>
+                <Feather name="target" size={32} color={Colors.dark.textSecondary} />
+                <ThemedText type="body" style={styles.emptyText}>
+                  Complete workouts to see muscle group distribution
+                </ThemedText>
+              </View>
+            ) : (
+              <View style={styles.muscleGrid}>
+                {muscleGroupStats.map((muscle) => (
+                  <View key={muscle.name} style={styles.muscleItem}>
+                    <View
+                      style={[
+                        styles.muscleIndicator,
+                        { backgroundColor: muscle.sessions > 0 ? muscle.color : Colors.dark.backgroundSecondary },
+                      ]}
+                    >
+                      <ThemedText type="h4" style={styles.muscleCount}>
+                        {muscle.sessions}
+                      </ThemedText>
+                    </View>
+                    <ThemedText type="small" style={styles.muscleName}>
+                      {muscle.name}
                     </ThemedText>
                   </View>
-                  <ThemedText type="small" style={styles.muscleName}>
-                    {muscle.name}
-                  </ThemedText>
-                </View>
-              ))}
-            </View>
+                ))}
+              </View>
+            )}
           </Card>
         </Animated.View>
 
@@ -222,18 +338,55 @@ export default function AnalyticsScreen() {
             <View style={styles.xpHeader}>
               <View style={styles.xpLevel}>
                 <Feather name="star" size={20} color={Colors.dark.warning} />
-                <ThemedText type="h3">Level 12</ThemedText>
+                <ThemedText type="h3">Level {level}</ThemedText>
               </View>
               <ThemedText type="body" style={styles.xpPoints}>
                 {stats.xpPoints || 0} XP
               </ThemedText>
             </View>
             <View style={styles.xpBarContainer}>
-              <View style={[styles.xpBar, { width: "65%" }]} />
+              <View style={[styles.xpBar, { width: `${xpProgress}%` }]} />
             </View>
             <ThemedText type="small" style={styles.xpToNext}>
-              350 XP to Level 13
+              {xpToNextLevel - currentLevelXp} XP to Level {level + 1}
             </ThemedText>
+          </Card>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(600)}>
+          <Card style={styles.statsCard} elevation={1}>
+            <ThemedText type="h4" style={styles.statsCardTitle}>
+              All-Time Stats
+            </ThemedText>
+            <View style={styles.statsGrid}>
+              <View style={styles.statItem}>
+                <Feather name="trending-up" size={20} color={Colors.dark.primary} />
+                <ThemedText type="h3" style={styles.statValue}>
+                  {Math.round(stats.totalVolumeKg || 0).toLocaleString()}kg
+                </ThemedText>
+                <ThemedText type="small" style={styles.statLabel}>
+                  Total Volume
+                </ThemedText>
+              </View>
+              <View style={styles.statItem}>
+                <Feather name="calendar" size={20} color={Colors.dark.success} />
+                <ThemedText type="h3" style={styles.statValue}>
+                  {stats.sessionsCompleted || 0}
+                </ThemedText>
+                <ThemedText type="small" style={styles.statLabel}>
+                  Sessions
+                </ThemedText>
+              </View>
+              <View style={styles.statItem}>
+                <Feather name="zap" size={20} color={Colors.dark.warning} />
+                <ThemedText type="h3" style={styles.statValue}>
+                  {stats.streakDays || 0}
+                </ThemedText>
+                <ThemedText type="small" style={styles.statLabel}>
+                  Day Streak
+                </ThemedText>
+              </View>
+            </View>
           </Card>
         </Animated.View>
       </ScrollView>
@@ -293,7 +446,7 @@ const styles = StyleSheet.create({
   chartContainer: {
     flexDirection: "row",
     justifyContent: "space-between",
-    height: 120,
+    height: 140,
     alignItems: "flex-end",
   },
   barContainer: {
@@ -304,7 +457,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 100,
     justifyContent: "flex-end",
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.xs,
   },
   bar: {
     width: "100%",
@@ -313,6 +466,11 @@ const styles = StyleSheet.create({
   },
   barLabel: {
     color: Colors.dark.textSecondary,
+  },
+  barValue: {
+    color: Colors.dark.primary,
+    fontSize: 10,
+    marginTop: 2,
   },
   sectionTitle: {
     marginBottom: Spacing.md,
@@ -384,6 +542,15 @@ const styles = StyleSheet.create({
   muscleName: {
     color: Colors.dark.textSecondary,
   },
+  emptyMuscle: {
+    alignItems: "center",
+    paddingVertical: Spacing.xl,
+  },
+  emptyText: {
+    color: Colors.dark.textSecondary,
+    marginTop: Spacing.md,
+    textAlign: "center",
+  },
   xpCard: {
     marginBottom: Spacing.xl,
   },
@@ -415,5 +582,26 @@ const styles = StyleSheet.create({
   xpToNext: {
     color: Colors.dark.textSecondary,
     textAlign: "center",
+  },
+  statsCard: {
+    marginBottom: Spacing.xl,
+  },
+  statsCardTitle: {
+    marginBottom: Spacing.lg,
+    textAlign: "center",
+  },
+  statsGrid: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+  },
+  statItem: {
+    alignItems: "center",
+  },
+  statValue: {
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.xs,
+  },
+  statLabel: {
+    color: Colors.dark.textSecondary,
   },
 });

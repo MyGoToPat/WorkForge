@@ -1,7 +1,8 @@
 import type { Express } from "express";
 import { createServer, type Server } from "node:http";
 import { storage } from "./storage";
-import { getPatResponse, generateWorkoutPlan } from "./openai";
+import { getPatResponse, generateWorkoutPlan, getCurrentPeriodizationBlock, getPeriodizationPlan } from "./openai";
+import { seedExerciseLibrary } from "./seed-exercises";
 import { insertUserSchema, insertSessionSchema, insertExerciseSetSchema, insertReadinessScoreSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -56,6 +57,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(exercises);
     } catch (error) {
       res.status(500).json({ error: "Failed to get exercises" });
+    }
+  });
+
+  app.post("/api/exercises/seed", async (_req, res) => {
+    try {
+      const result = await seedExerciseLibrary();
+      res.json({ success: true, ...result });
+    } catch (error) {
+      console.error("Seed error:", error);
+      res.status(500).json({ error: "Failed to seed exercises" });
     }
   });
 
@@ -195,10 +206,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Gamification routes
   app.get("/api/gamification/:userId", async (req, res) => {
     try {
-      const stats = await storage.getGamificationStats(req.params.userId);
-      res.json(stats || { totalVolumeKg: 0, sessionsCompleted: 0, streakDays: 0, xpPoints: 0 });
+      const stats = await storage.calculateUserStats(req.params.userId);
+      res.json(stats);
     } catch (error) {
+      console.error("Gamification error:", error);
       res.status(500).json({ error: "Failed to get gamification stats" });
+    }
+  });
+
+  app.get("/api/prs/:userId", async (req, res) => {
+    try {
+      const prs = await storage.getPersonalRecords(req.params.userId);
+      res.json(prs);
+    } catch (error) {
+      console.error("PRs error:", error);
+      res.status(500).json({ error: "Failed to get personal records" });
+    }
+  });
+
+  // Periodization routes
+  app.get("/api/periodization/current", async (req, res) => {
+    try {
+      const weekNumber = parseInt(req.query.week as string) || 1;
+      const currentBlock = getCurrentPeriodizationBlock(weekNumber);
+      res.json(currentBlock);
+    } catch (error) {
+      console.error("Periodization error:", error);
+      res.status(500).json({ error: "Failed to get current block" });
+    }
+  });
+
+  app.get("/api/periodization/plan", async (_req, res) => {
+    try {
+      const plan = getPeriodizationPlan();
+      res.json(plan);
+    } catch (error) {
+      console.error("Periodization error:", error);
+      res.status(500).json({ error: "Failed to get periodization plan" });
     }
   });
 
@@ -232,6 +276,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Workout generation error:", error);
       res.status(500).json({ error: "Failed to generate workout" });
+    }
+  });
+
+  app.post("/api/pat/substitute-exercise", async (req, res) => {
+    try {
+      const { exerciseId, painArea, painLevel } = req.body;
+      if (!exerciseId || !painArea) {
+        return res.status(400).json({ error: "Exercise ID and pain area required" });
+      }
+      
+      const exercises = await storage.getExercises();
+      const currentExercise = exercises.find(e => e.id === exerciseId);
+      
+      if (!currentExercise) {
+        return res.status(404).json({ error: "Exercise not found" });
+      }
+
+      const response = await getPatResponse(
+        `I'm experiencing ${painArea} pain (level ${painLevel}/5) while doing ${currentExercise.name}. Suggest a biomechanically similar alternative exercise that works the same muscle groups (${currentExercise.muscleTarget}) but avoids stress on the ${painArea}. Choose from these available exercises: ${exercises.map(e => e.name).join(", ")}. Return the substitute exercise name and a brief reason.`,
+        { currentExercise: currentExercise.name }
+      );
+
+      const availableExercises = exercises.filter(e => 
+        e.muscleTarget === currentExercise.muscleTarget && e.id !== exerciseId
+      );
+      
+      let substituteExercise = null;
+      if (availableExercises.length > 0) {
+        const messageLower = response.message.toLowerCase();
+        substituteExercise = availableExercises.find(e => 
+          messageLower.includes(e.name.toLowerCase())
+        ) || availableExercises[0];
+      }
+
+      res.json({
+        substitute: substituteExercise ? {
+          exerciseId: substituteExercise.id,
+          name: substituteExercise.name,
+          muscleTarget: substituteExercise.muscleTarget,
+        } : null,
+        reason: response.message,
+        painArea,
+        painLevel,
+      });
+    } catch (error) {
+      console.error("Exercise substitution error:", error);
+      res.status(500).json({ error: "Failed to find substitute exercise" });
     }
   });
 

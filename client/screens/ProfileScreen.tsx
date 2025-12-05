@@ -207,6 +207,105 @@ export default function ProfileScreen() {
 
         <Animated.View entering={FadeInDown.delay(300)}>
           <ThemedText type="h4" style={styles.settingsTitle}>
+            Coach Connection
+          </ThemedText>
+          <Card style={styles.coachCard} elevation={1}>
+            <View style={styles.coachHeader}>
+              <View style={styles.coachIcon}>
+                <Feather name="users" size={24} color={Colors.dark.patAccent} />
+              </View>
+              <View style={styles.coachInfo}>
+                <ThemedText type="h4">Link with a Trainer</ThemedText>
+                <ThemedText type="small" style={styles.coachDescription}>
+                  Enterprise feature: Connect with a certified trainer for personalized guidance
+                </ThemedText>
+              </View>
+            </View>
+            {user?.coachId ? (
+              <View style={styles.linkedCoach}>
+                <View style={styles.linkedCoachInfo}>
+                  <Feather name="check-circle" size={16} color={Colors.dark.success} />
+                  <ThemedText type="body" style={styles.linkedCoachText}>
+                    Linked with Coach
+                  </ThemedText>
+                </View>
+                <Pressable
+                  style={styles.unlinkButton}
+                  onPress={() => {
+                    Alert.alert(
+                      "Unlink Coach",
+                      "Are you sure you want to unlink from your coach?",
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Unlink",
+                          style: "destructive",
+                          onPress: () => updateUser({ coachId: null }),
+                        },
+                      ]
+                    );
+                  }}
+                >
+                  <ThemedText type="small" style={styles.unlinkText}>
+                    Unlink
+                  </ThemedText>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                style={styles.linkCoachButton}
+                onPress={() => {
+                  Alert.alert(
+                    "Link with Coach",
+                    "This enterprise feature allows your trainer to view workouts and provide personalized guidance. Contact your trainer or gym to get your coach code.",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Demo Link",
+                        onPress: () => {
+                          Alert.alert(
+                            "Coach Linked!",
+                            "You're now connected with your trainer. They can view your workouts and provide guidance.",
+                            [{ text: "Great!" }]
+                          );
+                          updateUser({ coachId: "demo-coach-123" });
+                        },
+                      },
+                    ]
+                  );
+                }}
+              >
+                <Feather name="link" size={16} color={Colors.dark.primary} />
+                <ThemedText type="body" style={styles.linkCoachText}>
+                  Enter Coach Code
+                </ThemedText>
+              </Pressable>
+            )}
+            <View style={styles.coachFeatures}>
+              <View style={styles.coachFeature}>
+                <Feather name="eye" size={14} color={Colors.dark.textSecondary} />
+                <ThemedText type="small" style={styles.coachFeatureText}>
+                  Coach sees your workouts
+                </ThemedText>
+              </View>
+              <View style={styles.coachFeature}>
+                <Feather name="message-circle" size={14} color={Colors.dark.textSecondary} />
+                <ThemedText type="small" style={styles.coachFeatureText}>
+                  Get personalized feedback
+                </ThemedText>
+              </View>
+              <View style={styles.coachFeature}>
+                <Feather name="edit-3" size={14} color={Colors.dark.textSecondary} />
+                <ThemedText type="small" style={styles.coachFeatureText}>
+                  Coach adjusts your programming
+                </ThemedText>
+              </View>
+            </View>
+          </Card>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(400)}>
+          <ThemedText type="h4" style={styles.settingsTitle}>
             Settings
           </ThemedText>
 
@@ -505,5 +604,80 @@ const styles = StyleSheet.create({
     color: Colors.dark.textSecondary,
     textAlign: "center",
     marginTop: Spacing.lg,
+  },
+  coachCard: {
+    marginBottom: Spacing.xl,
+  },
+  coachHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    marginBottom: Spacing.lg,
+  },
+  coachIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: Spacing.md,
+  },
+  coachInfo: {
+    flex: 1,
+  },
+  coachDescription: {
+    color: Colors.dark.textSecondary,
+    marginTop: Spacing.xs,
+  },
+  linkedCoach: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  linkedCoachInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  linkedCoachText: {
+    color: Colors.dark.success,
+  },
+  unlinkButton: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
+  unlinkText: {
+    color: Colors.dark.danger,
+  },
+  linkCoachButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    backgroundColor: Colors.dark.primary + "20",
+    borderRadius: BorderRadius.md,
+    padding: Spacing.lg,
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.dark.primary,
+    borderStyle: "dashed",
+  },
+  linkCoachText: {
+    color: Colors.dark.primary,
+  },
+  coachFeatures: {
+    gap: Spacing.sm,
+  },
+  coachFeature: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  coachFeatureText: {
+    color: Colors.dark.textSecondary,
   },
 });
