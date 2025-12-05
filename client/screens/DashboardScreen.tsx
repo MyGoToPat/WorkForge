@@ -52,11 +52,16 @@ export default function DashboardScreen() {
     enabled: !!user?.id,
   });
 
+  const { data: muscleVolumeData, refetch: refetchMuscleVolume } = useQuery({
+    queryKey: [`/api/muscle-volume/${user?.id}`],
+    enabled: !!user?.id,
+  });
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([refetchReadiness(), refetchGamification(), refetchSessions()]);
+    await Promise.all([refetchReadiness(), refetchGamification(), refetchSessions(), refetchMuscleVolume()]);
     setRefreshing(false);
-  }, [refetchReadiness, refetchGamification, refetchSessions]);
+  }, [refetchReadiness, refetchGamification, refetchSessions, refetchMuscleVolume]);
 
   const todayReadiness = readinessData as any;
   const hasReadinessToday = !!todayReadiness?.createdAt && 
@@ -77,6 +82,7 @@ export default function DashboardScreen() {
 
   const recentSessions = (sessionsData as any[])?.slice(0, 5) ?? [];
   const currentBlock = periodizationData as any;
+  const muscleVolume = muscleVolumeData as any ?? {};
 
   const getReadinessColor = () => {
     switch (colorState) {
@@ -280,7 +286,16 @@ export default function DashboardScreen() {
           </View>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(400)}>
+        <Animated.View entering={FadeInDown.delay(350)}>
+          <ThemedText type="h4" style={styles.sectionTitle}>
+            Weekly Volume
+          </ThemedText>
+          <Card style={styles.volumeCard} elevation={1}>
+            <MuscleVolumeChart data={muscleVolume} />
+          </Card>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(450)}>
           <View style={styles.sectionHeader}>
             <ThemedText type="h4" style={styles.sectionTitle}>
               Recent Sessions
@@ -391,6 +406,81 @@ function SessionCard({ session }: { session: any }) {
         </View>
       </View>
     </Card>
+  );
+}
+
+const MUSCLE_GROUPS = [
+  { key: "chest", label: "Chest", icon: "maximize", targetSets: 10 },
+  { key: "back", label: "Back", icon: "grid", targetSets: 12 },
+  { key: "shoulders", label: "Shoulders", icon: "circle", targetSets: 8 },
+  { key: "biceps", label: "Biceps", icon: "chevrons-up", targetSets: 6 },
+  { key: "triceps", label: "Triceps", icon: "chevrons-down", targetSets: 6 },
+  { key: "legs", label: "Legs", icon: "trending-up", targetSets: 14 },
+  { key: "core", label: "Core", icon: "target", targetSets: 6 },
+];
+
+function MuscleVolumeChart({ data }: { data: any }) {
+  const getBarWidth = (sets: number, target: number) => {
+    const percentage = Math.min((sets / target) * 100, 100);
+    return `${percentage}%`;
+  };
+
+  const getBarColor = (sets: number, target: number) => {
+    const ratio = sets / target;
+    if (ratio >= 1) return Colors.dark.success;
+    if (ratio >= 0.6) return Colors.dark.warning;
+    return Colors.dark.textSecondary;
+  };
+
+  return (
+    <View style={styles.muscleVolumeContainer}>
+      {MUSCLE_GROUPS.map((muscle) => {
+        const sets = data[muscle.key] ?? 0;
+        return (
+          <View key={muscle.key} style={styles.muscleRow}>
+            <View style={styles.muscleLabelContainer}>
+              <Feather 
+                name={muscle.icon as any} 
+                size={12} 
+                color={Colors.dark.textSecondary} 
+              />
+              <ThemedText type="small" style={styles.muscleLabel}>
+                {muscle.label}
+              </ThemedText>
+            </View>
+            <View style={styles.muscleBarContainer}>
+              <View 
+                style={[
+                  styles.muscleBar, 
+                  { 
+                    width: getBarWidth(sets, muscle.targetSets) as any,
+                    backgroundColor: getBarColor(sets, muscle.targetSets),
+                  }
+                ]} 
+              />
+              <View style={styles.muscleBarTarget} />
+            </View>
+            <ThemedText type="small" style={styles.muscleSetCount}>
+              {sets}/{muscle.targetSets}
+            </ThemedText>
+          </View>
+        );
+      })}
+      <View style={styles.volumeLegend}>
+        <View style={styles.legendItem}>
+          <View style={[styles.legendDot, { backgroundColor: Colors.dark.success }]} />
+          <ThemedText type="small" style={styles.legendText}>Target met</ThemedText>
+        </View>
+        <View style={styles.legendItem}>
+          <View style={[styles.legendDot, { backgroundColor: Colors.dark.warning }]} />
+          <ThemedText type="small" style={styles.legendText}>In progress</ThemedText>
+        </View>
+        <View style={styles.legendItem}>
+          <View style={[styles.legendDot, { backgroundColor: Colors.dark.textSecondary }]} />
+          <ThemedText type="small" style={styles.legendText}>Low</ThemedText>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -615,5 +705,74 @@ const styles = StyleSheet.create({
   emptySubtext: {
     color: Colors.dark.textSecondary,
     marginTop: Spacing.xs,
+  },
+  volumeCard: {
+    marginBottom: Spacing.xl,
+  },
+  muscleVolumeContainer: {
+    gap: Spacing.md,
+  },
+  muscleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  muscleLabelContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    width: 80,
+  },
+  muscleLabel: {
+    color: Colors.dark.text,
+  },
+  muscleBarContainer: {
+    flex: 1,
+    height: 8,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.full,
+    overflow: "hidden",
+    position: "relative",
+  },
+  muscleBar: {
+    height: "100%",
+    borderRadius: BorderRadius.full,
+  },
+  muscleBarTarget: {
+    position: "absolute",
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: 2,
+    backgroundColor: Colors.dark.divider,
+  },
+  muscleSetCount: {
+    width: 36,
+    textAlign: "right",
+    color: Colors.dark.textSecondary,
+    fontSize: 11,
+  },
+  volumeLegend: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: Spacing.lg,
+    marginTop: Spacing.md,
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.dark.divider,
+  },
+  legendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  legendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  legendText: {
+    color: Colors.dark.textSecondary,
+    fontSize: 11,
   },
 });

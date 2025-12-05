@@ -68,6 +68,7 @@ export interface IStorage {
     xpPoints: number;
   }>;
   getPersonalRecords(userId: string): Promise<any[]>;
+  getWeeklyMuscleVolume(userId: string): Promise<Record<string, number>>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -300,6 +301,72 @@ export class DatabaseStorage implements IStorage {
     return Array.from(prMap.values())
       .sort((a, b) => b.weightKg - a.weightKg)
       .slice(0, 10);
+  }
+
+  async getWeeklyMuscleVolume(userId: string): Promise<Record<string, number>> {
+    const weekAgo = new Date();
+    weekAgo.setDate(weekAgo.getDate() - 7);
+    const now = new Date();
+    
+    const userSessions = await db.select().from(sessions)
+      .where(and(
+        eq(sessions.userId, userId),
+        eq(sessions.status, "completed"),
+        gte(sessions.createdAt, weekAgo),
+        lte(sessions.createdAt, now)
+      ));
+
+    const muscleVolume: Record<string, number> = {
+      chest: 0,
+      back: 0,
+      shoulders: 0,
+      biceps: 0,
+      triceps: 0,
+      legs: 0,
+      core: 0,
+    };
+
+    const muscleGroupMap: Record<string, string> = {
+      "chest": "chest",
+      "back": "back",
+      "shoulders": "shoulders",
+      "biceps": "biceps",
+      "triceps": "triceps",
+      "quadriceps": "legs",
+      "quads": "legs",
+      "hamstrings": "legs",
+      "glutes": "legs",
+      "calves": "legs",
+      "legs": "legs",
+      "core": "core",
+      "abs": "core",
+      "abdominals": "core",
+    };
+
+    for (const session of userSessions) {
+      const sessionExs = await db.select().from(sessionExercises)
+        .where(eq(sessionExercises.sessionId, session.id));
+
+      for (const se of sessionExs) {
+        const exercise = await db.select().from(exerciseLibrary)
+          .where(eq(exerciseLibrary.id, se.exerciseId))
+          .limit(1);
+
+        if (exercise[0]) {
+          const muscleTarget = exercise[0].muscleTarget.toLowerCase().trim();
+          const muscleKey = muscleGroupMap[muscleTarget] || muscleTarget;
+          
+          const sets = await db.select().from(exerciseSets)
+            .where(eq(exerciseSets.sessionExerciseId, se.id));
+
+          if (muscleVolume[muscleKey] !== undefined) {
+            muscleVolume[muscleKey] += sets.length;
+          }
+        }
+      }
+    }
+
+    return muscleVolume;
   }
 }
 

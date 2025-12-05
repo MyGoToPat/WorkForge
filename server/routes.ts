@@ -233,6 +233,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/muscle-volume/:userId", async (req, res) => {
+    try {
+      const volume = await storage.getWeeklyMuscleVolume(req.params.userId);
+      res.json(volume);
+    } catch (error) {
+      console.error("Muscle volume error:", error);
+      res.status(500).json({ error: "Failed to get muscle volume" });
+    }
+  });
+
   // Periodization routes
   app.get("/api/periodization/current", async (req, res) => {
     try {
