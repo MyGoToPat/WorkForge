@@ -56,13 +56,17 @@ export default function OnboardingScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
-  const [selectedGoal, setSelectedGoal] = useState("");
+  const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
   const [selectedEquipment, setSelectedEquipment] = useState<string[]>([]);
   const [trainingDays, setTrainingDays] = useState(4);
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleGoalSelect = (goalId: string) => {
-    setSelectedGoal(goalId);
+  const handleGoalToggle = (goalId: string) => {
+    setSelectedGoals((prev) =>
+      prev.includes(goalId)
+        ? prev.filter((g) => g !== goalId)
+        : [...prev, goalId]
+    );
   };
 
   const handleEquipmentToggle = (equipId: string) => {
@@ -108,7 +112,7 @@ export default function OnboardingScreen() {
       case 0:
         return true;
       case 1:
-        return selectedGoal !== "";
+        return selectedGoals.length > 0;
       case 2:
         return selectedEquipment.length > 0;
       case 3:
@@ -146,15 +150,18 @@ export default function OnboardingScreen() {
         return (
           <Animated.View entering={FadeInDown.delay(100)} style={styles.stepContainer}>
             <ThemedText type="h2" style={styles.questionTitle}>
-              What's your primary goal?
+              What are your goals?
+            </ThemedText>
+            <ThemedText type="body" style={styles.subtitle}>
+              Select all that apply
             </ThemedText>
             <View style={styles.optionsGrid}>
               {GOALS.map((goal) => (
                 <GoalCard
                   key={goal.id}
                   {...goal}
-                  selected={selectedGoal === goal.id}
-                  onPress={() => handleGoalSelect(goal.id)}
+                  selected={selectedGoals.includes(goal.id)}
+                  onPress={() => handleGoalToggle(goal.id)}
                 />
               ))}
             </View>
@@ -339,6 +346,11 @@ function GoalCard({
         animatedStyle,
       ]}
     >
+      {selected ? (
+        <View style={styles.checkBadge}>
+          <Feather name="check" size={14} color={Colors.dark.text} />
+        </View>
+      ) : null}
       <View style={[styles.goalIcon, selected && styles.goalIconSelected]}>
         <Feather
           name={icon as any}
@@ -499,6 +511,17 @@ const styles = StyleSheet.create({
   goalCardSelected: {
     borderColor: Colors.dark.primary,
     backgroundColor: Colors.dark.backgroundSecondary,
+  },
+  checkBadge: {
+    position: "absolute",
+    top: Spacing.sm,
+    right: Spacing.sm,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Colors.dark.primary,
+    alignItems: "center",
+    justifyContent: "center",
   },
   goalIcon: {
     width: 56,
