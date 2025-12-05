@@ -32,6 +32,21 @@ import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { Spacing, BorderRadius, Colors, Typography } from "@/constants/theme";
 
+interface SetData {
+  id?: string;
+  weight: number;
+  reps: number;
+  rpe?: number;
+  setIndex: number;
+  isComplete?: boolean;
+}
+
+interface PreviousSetData {
+  weight: number;
+  reps: number;
+  rpe?: number;
+}
+
 interface WorkoutExercise {
   id: string;
   sessionExerciseId?: string;
@@ -42,7 +57,8 @@ interface WorkoutExercise {
   plannedReps?: number;
   plannedIntensity?: string;
   completedSets: number;
-  sets: { id?: string; weight: number; reps: number; rpe?: number; setIndex: number }[];
+  sets: SetData[];
+  previousSets?: PreviousSetData[];
 }
 
 interface GeneratedWorkout {
@@ -56,6 +72,14 @@ interface GeneratedWorkout {
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+const getRpeBadgeStyle = (rpe?: number) => {
+  if (!rpe) return {};
+  if (rpe <= 6) return { backgroundColor: Colors.dark.success };
+  if (rpe <= 7) return { backgroundColor: Colors.dark.info };
+  if (rpe <= 8) return { backgroundColor: Colors.dark.warning };
+  return { backgroundColor: Colors.dark.danger };
+};
 
 export default function ActiveWorkoutScreen() {
   const insets = useSafeAreaInsets();
@@ -613,22 +637,64 @@ export default function ActiveWorkoutScreen() {
               </View>
             </View>
 
-            {currentExercise.sets.length > 0 && (
-              <View style={styles.previousSets}>
-                <ThemedText type="small" style={styles.previousLabel}>
-                  Completed sets:
-                </ThemedText>
-                <View style={styles.setsRow}>
-                  {currentExercise.sets.map((set, idx) => (
-                    <View key={idx} style={styles.setPill}>
-                      <ThemedText type="small" style={styles.setPillText}>
-                        {set.weight}kg x {set.reps}
-                      </ThemedText>
-                    </View>
-                  ))}
-                </View>
+            <View style={styles.setTableContainer}>
+              <View style={styles.setTableHeader}>
+                <ThemedText type="small" style={[styles.setTableHeaderText, styles.setTableCol1]}>SET</ThemedText>
+                <ThemedText type="small" style={[styles.setTableHeaderText, styles.setTableCol2]}>PREV</ThemedText>
+                <ThemedText type="small" style={[styles.setTableHeaderText, styles.setTableCol3]}>WEIGHT</ThemedText>
+                <ThemedText type="small" style={[styles.setTableHeaderText, styles.setTableCol4]}>REPS</ThemedText>
+                <ThemedText type="small" style={[styles.setTableHeaderText, styles.setTableCol5]}>RPE</ThemedText>
+                <View style={styles.setTableCol6} />
               </View>
-            )}
+              {Array.from({ length: currentExercise.plannedSets }).map((_, idx) => {
+                const completedSet = currentExercise.sets[idx];
+                const prevSet = currentExercise.previousSets?.[idx];
+                const isComplete = !!completedSet;
+                const isCurrent = idx === currentExercise.sets.length && !isResting;
+                
+                return (
+                  <View 
+                    key={idx} 
+                    style={[
+                      styles.setTableRow,
+                      isComplete && styles.setTableRowComplete,
+                      isCurrent && styles.setTableRowCurrent,
+                    ]}
+                  >
+                    <ThemedText type="body" style={[styles.setTableCell, styles.setTableCol1, styles.setNumber]}>
+                      {idx + 1}
+                    </ThemedText>
+                    <ThemedText type="small" style={[styles.setTableCell, styles.setTableCol2, styles.prevData]}>
+                      {prevSet ? `${prevSet.weight}x${prevSet.reps}` : "-"}
+                    </ThemedText>
+                    <ThemedText type="body" style={[styles.setTableCell, styles.setTableCol3]}>
+                      {isComplete ? `${completedSet.weight}` : isCurrent ? weight || "-" : "-"}
+                    </ThemedText>
+                    <ThemedText type="body" style={[styles.setTableCell, styles.setTableCol4]}>
+                      {isComplete ? completedSet.reps : isCurrent ? reps || "-" : "-"}
+                    </ThemedText>
+                    <View style={[styles.setTableCol5, styles.rpeCell]}>
+                      {isComplete ? (
+                        <View style={[styles.rpeBadge, getRpeBadgeStyle(completedSet.rpe)]}>
+                          <ThemedText type="small" style={styles.rpeBadgeText}>
+                            {completedSet.rpe}
+                          </ThemedText>
+                        </View>
+                      ) : (
+                        <ThemedText type="body" style={styles.setTableCell}>-</ThemedText>
+                      )}
+                    </View>
+                    <View style={[styles.setTableCol6, styles.checkCell]}>
+                      {isComplete ? (
+                        <View style={styles.checkCircle}>
+                          <Feather name="check" size={14} color={Colors.dark.text} />
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
           </Card>
         </Animated.View>
 
@@ -995,29 +1061,100 @@ const styles = StyleSheet.create({
   setTotal: {
     color: Colors.dark.textSecondary,
   },
-  previousSets: {
+  setTableContainer: {
     marginTop: Spacing.lg,
     paddingTop: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.dark.divider,
   },
-  previousLabel: {
-    color: Colors.dark.textSecondary,
-    marginBottom: Spacing.sm,
-  },
-  setsRow: {
+  setTableHeader: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.dark.divider,
   },
-  setPill: {
-    backgroundColor: Colors.dark.backgroundTertiary,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
+  setTableHeaderText: {
+    color: Colors.dark.textSecondary,
+    fontWeight: "600",
+    fontSize: 11,
+    textAlign: "center",
   },
-  setPillText: {
+  setTableRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.dark.divider,
+  },
+  setTableRowComplete: {
+    backgroundColor: "rgba(74, 222, 128, 0.08)",
+  },
+  setTableRowCurrent: {
+    backgroundColor: "rgba(255, 107, 53, 0.1)",
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.dark.primary,
+  },
+  setTableCell: {
+    textAlign: "center",
     color: Colors.dark.text,
+  },
+  setTableCol1: {
+    width: 36,
+  },
+  setTableCol2: {
+    width: 60,
+    flex: 0,
+  },
+  setTableCol3: {
+    flex: 1,
+  },
+  setTableCol4: {
+    flex: 1,
+  },
+  setTableCol5: {
+    width: 44,
+    alignItems: "center",
+  },
+  setTableCol6: {
+    width: 32,
+    alignItems: "center",
+  },
+  setNumber: {
+    fontWeight: "700",
+    color: Colors.dark.textSecondary,
+  },
+  prevData: {
+    color: Colors.dark.textSecondary,
+    fontSize: 11,
+  },
+  rpeCell: {
+    justifyContent: "center",
+  },
+  rpeBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.dark.warning,
+  },
+  rpeBadgeText: {
+    color: Colors.dark.text,
+    fontWeight: "700",
+    fontSize: 12,
+  },
+  checkCell: {
+    justifyContent: "center",
+  },
+  checkCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Colors.dark.success,
+    alignItems: "center",
+    justifyContent: "center",
   },
   restCard: {
     marginBottom: Spacing.lg,
