@@ -44,11 +44,18 @@ const EQUIPMENT = [
 
 const TRAINING_DAYS = [2, 3, 4, 5, 6];
 
+const MOCK_CREDENTIALS = {
+  email: "info@hipat.app",
+  password: "admin123",
+};
+
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const { login } = useAuth();
   const [step, setStep] = useState(0);
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
   const [selectedGoal, setSelectedGoal] = useState("");
   const [selectedEquipment, setSelectedEquipment] = useState<string[]>([]);
   const [trainingDays, setTrainingDays] = useState(4);
@@ -79,15 +86,21 @@ export default function OnboardingScreen() {
   };
 
   const handleComplete = async () => {
-    if (!email.trim()) return;
+    if (!email.trim() || !password.trim()) return;
     setIsLoading(true);
-    try {
-      await login(email.trim());
-    } catch (error) {
-      console.error("Login failed:", error);
-    } finally {
-      setIsLoading(false);
+    setLoginError("");
+    
+    if (email.trim() === MOCK_CREDENTIALS.email && password === MOCK_CREDENTIALS.password) {
+      try {
+        await login(email.trim());
+      } catch (error) {
+        console.error("Login failed:", error);
+        setLoginError("Something went wrong. Please try again.");
+      }
+    } else {
+      setLoginError("Invalid email or password. Try info@hipat.app / admin123");
     }
+    setIsLoading(false);
   };
 
   const canProceed = () => {
@@ -99,7 +112,7 @@ export default function OnboardingScreen() {
       case 2:
         return selectedEquipment.length > 0;
       case 3:
-        return email.trim().length > 0;
+        return email.trim().length > 0 && password.trim().length > 0;
       default:
         return false;
     }
@@ -184,14 +197,14 @@ export default function OnboardingScreen() {
         return (
           <Animated.View entering={FadeInDown.delay(100)} style={styles.stepContainer}>
             <ThemedText type="h2" style={styles.questionTitle}>
-              Let's get started
+              Sign In
             </ThemedText>
             <ThemedText type="body" style={styles.subtitle}>
-              Enter your email to create your account
+              Enter your credentials to continue
             </ThemedText>
             <TextInput
               style={styles.input}
-              placeholder="your@email.com"
+              placeholder="Email"
               placeholderTextColor={Colors.dark.textSecondary}
               value={email}
               onChangeText={setEmail}
@@ -199,6 +212,27 @@ export default function OnboardingScreen() {
               autoCapitalize="none"
               autoComplete="email"
             />
+            <TextInput
+              style={[styles.input, { marginTop: Spacing.md }]}
+              placeholder="Password"
+              placeholderTextColor={Colors.dark.textSecondary}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete="password"
+            />
+            {loginError ? (
+              <ThemedText type="small" style={styles.errorText}>
+                {loginError}
+              </ThemedText>
+            ) : null}
+            <View style={styles.hintContainer}>
+              <Feather name="info" size={14} color={Colors.dark.textSecondary} />
+              <ThemedText type="small" style={styles.hintText}>
+                Demo: info@hipat.app / admin123
+              </ThemedText>
+            </View>
           </Animated.View>
         );
       default:
@@ -574,5 +608,22 @@ const styles = StyleSheet.create({
   nextButton: {
     flex: 1,
     marginLeft: "auto",
+  },
+  errorText: {
+    color: Colors.dark.danger,
+    marginTop: Spacing.md,
+    textAlign: "center",
+  },
+  hintContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    marginTop: Spacing.lg,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    padding: Spacing.md,
+    borderRadius: BorderRadius.sm,
+  },
+  hintText: {
+    color: Colors.dark.textSecondary,
   },
 });
