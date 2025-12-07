@@ -25,7 +25,8 @@ interface OnboardingData {
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
-  login: (email: string, onboardingData?: OnboardingData) => Promise<void>;
+  login: (email: string, password: string, onboardingData?: OnboardingData) => Promise<void>;
+  signup: (email: string, password: string, displayName?: string, onboardingData?: OnboardingData) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (data: Partial<User>) => Promise<void>;
 }
@@ -56,10 +57,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const login = async (email: string, onboardingData?: OnboardingData) => {
+  const login = async (email: string, password: string, onboardingData?: OnboardingData) => {
     try {
       const response = await apiRequest("POST", "/api/auth/login", { 
         email,
+        password,
         onboardingData: onboardingData ? {
           trainingAge: onboardingData.experienceLevel === "beginner" ? 0 : 
                        onboardingData.experienceLevel === "intermediate" ? 2 : 4,
@@ -92,6 +94,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(loggedInUser));
     } catch (error) {
       console.error("Login failed:", error);
+      throw error;
+    }
+  };
+
+  const signup = async (email: string, password: string, displayName?: string, onboardingData?: OnboardingData) => {
+    try {
+      const response = await apiRequest("POST", "/api/auth/signup", { 
+        email,
+        password,
+        displayName,
+      });
+      const data = await response.json();
+      const newUser = data.user;
+      
+      if (onboardingData) {
+        const updateResponse = await apiRequest("PATCH", `/api/users/${newUser.id}`, {
+          onboardingData: {
+            trainingAge: onboardingData.experienceLevel === "beginner" ? 0 : 
+                         onboardingData.experienceLevel === "intermediate" ? 2 : 4,
+            trainingDaysPerWeek: onboardingData.trainingFrequency,
+            sessionDuration: onboardingData.sessionDuration,
+            age: onboardingData.age,
+            heightFeet: onboardingData.heightFeet,
+            heightInches: onboardingData.heightInches,
+            weightLbs: onboardingData.weightLbs,
+            sleepHours: onboardingData.sleepHours,
+            injuryHistory: onboardingData.medicalConditions?.filter(c => c !== "None"),
+            primaryGoal: onboardingData.goals?.[0],
+            goals: onboardingData.goals,
+            availableEquipment: onboardingData.equipmentTier === "home_minimal" 
+              ? ["dumbbells", "bands", "bodyweight"]
+              : onboardingData.equipmentTier === "home_gym"
+              ? ["barbell", "rack", "bench", "dumbbells"]
+              : ["barbell", "dumbbells", "cables", "machines", "bodyweight"],
+            equipmentTier: onboardingData.equipmentTier,
+          },
+          settings: {
+            units: onboardingData.weightUnit === "kg" ? "kg" : "lbs",
+            notifications: onboardingData.notificationsEnabled,
+            voiceEnabled: true,
+          },
+        });
+        const updatedUser = await updateResponse.json();
+        setUser(updatedUser);
+        await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(updatedUser));
+      } else {
+        setUser(newUser);
+        await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(newUser));
+      }
+    } catch (error) {
+      console.error("Signup failed:", error);
       throw error;
     }
   };

@@ -3,25 +3,67 @@ import { createServer, type Server } from "node:http";
 import { storage } from "./storage";
 import { getPatResponse, generateWorkoutPlan, getCurrentPeriodizationBlock, getPeriodizationPlan } from "./openai";
 import { seedExerciseLibrary } from "./seed-exercises";
+import { hashPassword, verifyPassword } from "./auth";
 import { insertUserSchema, insertSessionSchema, insertExerciseSetSchema, insertReadinessScoreSchema, insertExerciseVideoLinkSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Auth routes
+  app.post("/api/auth/signup", async (req, res) => {
+    try {
+      const { email, password, displayName } = req.body;
+      
+      if (!email || !password) {
+        return res.status(400).json({ error: "Email and password required" });
+      }
+      
+      if (password.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      }
+
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(409).json({ error: "Email already registered" });
+      }
+
+      const passwordHash = await hashPassword(password);
+      const user = await storage.createUser({
+        email,
+        passwordHash,
+        displayName: displayName || undefined,
+        settings: { voiceEnabled: true, units: "lbs", notifications: true },
+      });
+
+      res.json({ user });
+    } catch (error) {
+      console.error("Signup error:", error);
+      res.status(500).json({ error: "Signup failed" });
+    }
+  });
+
   app.post("/api/auth/login", async (req, res) => {
     try {
-      const { email, onboardingData, settings } = req.body;
+      const { email, password, onboardingData, settings } = req.body;
       if (!email) {
         return res.status(400).json({ error: "Email required" });
       }
 
       let user = await storage.getUserByEmail(email);
+      
       if (!user) {
-        user = await storage.createUser({ 
-          email,
-          onboardingData: onboardingData || undefined,
-          settings: settings || { voiceEnabled: true, units: "lbs", notifications: true },
-        });
-      } else if (onboardingData || settings) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+
+      if (user.passwordHash) {
+        if (!password) {
+          return res.status(401).json({ error: "Password required" });
+        }
+        const isValid = await verifyPassword(password, user.passwordHash);
+        if (!isValid) {
+          return res.status(401).json({ error: "Invalid email or password" });
+        }
+      }
+
+      if (onboardingData || settings) {
         user = await storage.updateUser(user.id, {
           onboardingData: onboardingData ? { ...user.onboardingData, ...onboardingData } : user.onboardingData,
           settings: settings ? { ...user.settings, ...settings } : user.settings,

@@ -7,6 +7,7 @@ import { z } from "zod";
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   email: text("email").notNull().unique(),
+  passwordHash: text("password_hash"),
   displayName: text("display_name"),
   avatarIndex: integer("avatar_index").default(0),
   onboardingData: jsonb("onboarding_data").$type<{
