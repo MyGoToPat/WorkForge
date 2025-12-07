@@ -132,9 +132,7 @@ The app uses a simplified email-based authentication with mock credentials for p
 
 **Development**: Dual-process setup running Expo development server (Metro bundler on port 8081) and Express API server (port 5000) concurrently. Environment variables configure proxying between services using Replit's dev domain.
 
-**API URL Routing**: The client uses platform-aware URL construction in `client/lib/query-client.ts`:
-- Web: Uses explicit `:5000` port suffix to reach Express server (Replit routes port 80 to Metro)
-- Native (Expo Go): Strips the port suffix as Replit's internal proxy handles routing to port 5000
+**API URL Routing**: The client uses the `EXPO_PUBLIC_DOMAIN` environment variable (set with `:5000` suffix) to construct API URLs. Both web and native Expo Go platforms need the explicit `:5000` port to reach the Express server, since Replit routes port 80 to Metro (8081).
 
 **Demo Credentials**: info@hipat.app / admin123
 
