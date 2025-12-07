@@ -10,12 +10,16 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { WebView } from "react-native-webview";
 import { BlurView } from "expo-blur";
 
 import { ThemedText } from "@/components/ThemedText";
 import { useTheme } from "@/hooks/useTheme";
 import { Spacing, BorderRadius, Colors } from "@/constants/theme";
+
+let WebView: any = null;
+if (Platform.OS !== "web") {
+  WebView = require("react-native-webview").WebView;
+}
 
 interface ExerciseVideoPlayerModalProps {
   visible: boolean;
@@ -30,7 +34,9 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 function getEmbedUrl(url: string, platform: string): string {
   if (platform === "youtube" || url.includes("youtube.com") || url.includes("youtu.be")) {
     let videoId = "";
-    if (url.includes("youtu.be/")) {
+    if (url.includes("youtube.com/shorts/")) {
+      videoId = url.split("youtube.com/shorts/")[1]?.split("?")[0]?.split("/")[0] || "";
+    } else if (url.includes("youtu.be/")) {
       videoId = url.split("youtu.be/")[1]?.split("?")[0] || "";
     } else if (url.includes("youtube.com/watch")) {
       const urlParams = new URLSearchParams(url.split("?")[1]);
@@ -119,18 +125,39 @@ export function ExerciseVideoPlayerModal({
               </View>
             ) : null}
             
-            <WebView
-              source={{ uri: embedUrl }}
-              style={[styles.webview, isLoading && styles.webviewHidden]}
-              onLoadStart={handleLoadStart}
-              onLoadEnd={handleLoadEnd}
-              allowsInlineMediaPlayback
-              mediaPlaybackRequiresUserAction={false}
-              javaScriptEnabled
-              domStorageEnabled
-              allowsFullscreenVideo
-              scalesPageToFit
-            />
+            {Platform.OS === "web" ? (
+              <iframe
+                src={embedUrl}
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  border: "none",
+                  borderRadius: BorderRadius.lg,
+                }}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                onLoad={() => setIsLoading(false)}
+              />
+            ) : WebView ? (
+              <WebView
+                source={{ uri: embedUrl }}
+                style={[styles.webview, isLoading && styles.webviewHidden]}
+                onLoadStart={handleLoadStart}
+                onLoadEnd={handleLoadEnd}
+                allowsInlineMediaPlayback
+                mediaPlaybackRequiresUserAction={false}
+                javaScriptEnabled
+                domStorageEnabled
+                allowsFullscreenVideo
+                scalesPageToFit
+              />
+            ) : (
+              <View style={styles.loadingContainer}>
+                <ThemedText type="body" style={styles.loadingText}>
+                  Video playback not available
+                </ThemedText>
+              </View>
+            )}
           </View>
 
           <View style={styles.footer}>
