@@ -115,12 +115,14 @@ type OnboardingData = {
 
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
-  const { login } = useAuth();
+  const { login, signup } = useAuth();
   const [step, setStep] = useState(0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [loginError, setLoginError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
 
   const [onboardingData, setOnboardingData] = useState<OnboardingData>({
     experienceLevel: "",
@@ -183,18 +185,29 @@ export default function OnboardingScreen() {
 
   const handleComplete = async () => {
     if (!email.trim() || !password.trim()) return;
+    if (password.trim().length < 6) {
+      setLoginError("Password must be at least 6 characters");
+      return;
+    }
     setIsLoading(true);
     setLoginError("");
 
-    if (email.trim() === MOCK_CREDENTIALS.email && password === MOCK_CREDENTIALS.password) {
-      try {
-        await login(email.trim(), onboardingData);
-      } catch (error) {
-        console.error("Login failed:", error);
+    try {
+      if (authMode === "signup") {
+        await signup(email.trim(), password, displayName.trim() || undefined, onboardingData);
+      } else {
+        await login(email.trim(), password, onboardingData);
+      }
+    } catch (error: any) {
+      console.error("Auth failed:", error);
+      const message = error?.message || "";
+      if (message.includes("409") || message.includes("already registered")) {
+        setLoginError("Email already registered. Try logging in instead.");
+      } else if (message.includes("401") || message.includes("Invalid")) {
+        setLoginError("Invalid email or password.");
+      } else {
         setLoginError("Something went wrong. Please try again.");
       }
-    } else {
-      setLoginError("Invalid email or password. Try info@hipat.app / admin123");
     }
     setIsLoading(false);
   };
@@ -361,9 +374,13 @@ export default function OnboardingScreen() {
           <AccountStep
             email={email}
             password={password}
+            displayName={displayName}
             loginError={loginError}
+            authMode={authMode}
             onEmailChange={setEmail}
             onPasswordChange={setPassword}
+            onDisplayNameChange={setDisplayName}
+            onAuthModeChange={setAuthMode}
           />
         );
       default:
@@ -760,42 +777,59 @@ function NotificationsStep({
 function AccountStep({
   email,
   password,
+  displayName,
   loginError,
+  authMode,
   onEmailChange,
   onPasswordChange,
+  onDisplayNameChange,
+  onAuthModeChange,
 }: {
   email: string;
   password: string;
+  displayName: string;
   loginError: string;
+  authMode: "login" | "signup";
   onEmailChange: (email: string) => void;
   onPasswordChange: (password: string) => void;
+  onDisplayNameChange: (name: string) => void;
+  onAuthModeChange: (mode: "login" | "signup") => void;
 }) {
   return (
     <Animated.View entering={FadeInDown.delay(100)} style={styles.stepContent}>
-      <View style={styles.authButtonsContainer}>
-        <Pressable style={styles.appleButton}>
-          <Feather name="smartphone" size={20} color={Colors.dark.text} />
-          <ThemedText type="body" style={styles.appleButtonText}>
-            Continue with Apple
+      <View style={styles.authModeToggle}>
+        <Pressable
+          style={[styles.authModeButton, authMode === "login" && styles.authModeButtonActive]}
+          onPress={() => onAuthModeChange("login")}
+        >
+          <ThemedText type="body" style={[styles.authModeText, authMode === "login" && styles.authModeTextActive]}>
+            Log In
           </ThemedText>
         </Pressable>
-        <Pressable style={styles.phoneButton}>
-          <Feather name="phone" size={20} color={Colors.dark.onboardingAccent} />
-          <ThemedText type="body" style={styles.phoneButtonText}>
-            Continue with Phone
+        <Pressable
+          style={[styles.authModeButton, authMode === "signup" && styles.authModeButtonActive]}
+          onPress={() => onAuthModeChange("signup")}
+        >
+          <ThemedText type="body" style={[styles.authModeText, authMode === "signup" && styles.authModeTextActive]}>
+            Create Account
           </ThemedText>
         </Pressable>
-      </View>
-
-      <View style={styles.dividerContainer}>
-        <View style={styles.divider} />
-        <ThemedText type="small" style={styles.dividerText}>or</ThemedText>
-        <View style={styles.divider} />
       </View>
 
       <View style={styles.loginForm}>
+        {authMode === "signup" ? (
+          <TextInput
+            style={styles.input}
+            placeholder="Name (optional)"
+            placeholderTextColor={Colors.dark.textSecondary}
+            value={displayName}
+            onChangeText={onDisplayNameChange}
+            autoCapitalize="words"
+            autoComplete="name"
+          />
+        ) : null}
         <TextInput
-          style={styles.input}
+          style={[styles.input, authMode === "signup" && { marginTop: Spacing.md }]}
           placeholder="Email"
           placeholderTextColor={Colors.dark.textSecondary}
           value={email}
@@ -819,12 +853,21 @@ function AccountStep({
             {loginError}
           </ThemedText>
         ) : null}
-        <View style={styles.hintContainer}>
-          <Feather name="info" size={14} color={Colors.dark.textSecondary} />
-          <ThemedText type="small" style={styles.hintText}>
-            Demo: info@hipat.app / admin123
-          </ThemedText>
-        </View>
+        {authMode === "login" ? (
+          <View style={styles.hintContainer}>
+            <Feather name="info" size={14} color={Colors.dark.textSecondary} />
+            <ThemedText type="small" style={styles.hintText}>
+              Demo: info@hipat.app / admin123
+            </ThemedText>
+          </View>
+        ) : (
+          <View style={styles.hintContainer}>
+            <Feather name="info" size={14} color={Colors.dark.textSecondary} />
+            <ThemedText type="small" style={styles.hintText}>
+              Password must be at least 6 characters
+            </ThemedText>
+          </View>
+        )}
       </View>
     </Animated.View>
   );
@@ -1504,6 +1547,30 @@ const styles = StyleSheet.create({
   },
   hintText: {
     color: Colors.dark.textSecondary,
+  },
+  authModeToggle: {
+    flexDirection: "row",
+    backgroundColor: Colors.dark.backgroundDefault,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.xs,
+    marginBottom: Spacing.xl,
+  },
+  authModeButton: {
+    flex: 1,
+    paddingVertical: Spacing.md,
+    alignItems: "center",
+    borderRadius: BorderRadius.sm,
+  },
+  authModeButtonActive: {
+    backgroundColor: Colors.dark.onboardingAccent,
+  },
+  authModeText: {
+    color: Colors.dark.textSecondary,
+    fontWeight: "500",
+  },
+  authModeTextActive: {
+    color: Colors.dark.text,
+    fontWeight: "600",
   },
   buttonContainer: {
     marginTop: Spacing["2xl"],
