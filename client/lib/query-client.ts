@@ -11,6 +11,15 @@ export function getApiUrl(): string {
     throw new Error("EXPO_PUBLIC_DOMAIN is not set");
   }
 
+  // Web needs explicit :5000 port to reach Express (otherwise goes to Metro on port 80)
+  // Native Expo Go needs the :5000 stripped because it uses Replit's internal proxy
+  const isWeb = typeof window !== "undefined" && typeof document !== "undefined";
+  
+  if (!isWeb) {
+    // For native apps, strip the port as Replit proxy handles routing
+    host = host.replace(/:5000$/, "");
+  }
+
   let url = new URL(`https://${host}`);
 
   return url.href;

@@ -426,7 +426,9 @@ export default function OnboardingScreen() {
               disabled={!canProceed() || isLoading}
               style={styles.continueButton}
             >
-              {isLoading ? "Creating Account..." : "Create Account"}
+              {isLoading 
+                ? (authMode === "login" ? "Logging In..." : "Creating Account...") 
+                : (authMode === "login" ? "Log In" : "Create Account")}
             </Button>
           )}
         </View>
