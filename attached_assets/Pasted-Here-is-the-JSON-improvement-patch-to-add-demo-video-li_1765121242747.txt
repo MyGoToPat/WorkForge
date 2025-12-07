@@ -1,0 +1,156 @@
+Here is the JSON improvement patch to add demo-video links for each exercise, including mentor-specific links for the enterprise version:
+
+```json
+{
+  "prd": {
+    "5_backend_database_schema": {
+      "changes": {
+        "exercise_library": {
+          "add_or_replace_fields": {
+            "demo_default_url": "string optional. Link to Pat official demo video for this exercise.",
+            "demo_default_owner": "text enum system, mentor, user. Owner type of the default demo video."
+          }
+        },
+        "new_tables": [
+          {
+            "name": "exercise_video_links",
+            "description": "Stores one or more demo video links per exercise so users and mentors can attach their own demos.",
+            "fields": {
+              "id": "UUID primary key",
+              "exercise_id": "UUID foreign key to exercise_library.id",
+              "created_by_user_id": "UUID foreign key to users.id nullable for system seeded videos",
+              "visibility_scope": "text enum global_default, mentor_clients, user_private",
+              "platform": "text enum youtube, tiktok, vimeo, other",
+              "title": "string short title such as Pat official demo or Coach Dana variation",
+              "url": "string full video URL",
+              "is_primary": "bool marks which video should be shown as the default play button target",
+              "created_at": "timestamp with time zone default now()"
+            },
+            "notes": [
+              "global_default videos are visible to all users.",
+              "mentor_clients videos are visible to clients that appear in trainer_clients for the mentor who created the video.",
+              "user_private videos are visible only to the user who created them."
+            ]
+          }
+        ]
+      }
+    },
+    "6_pages_and_navigation": {
+      "changes": {
+        "pages_append": [
+          "Exercise Library",
+          "Exercise Detail"
+        ],
+        "routes_append": {
+          "/library": "Exercise library list and filters",
+          "/exercise/[id]": "Exercise detail view with demos, coaching tips, and stats"
+        },
+        "navigation_structure_override": "Mobile first bottom tab bar with Home, Analytics, Library, and Profile. Hide the tab bar during Active Session screens."
+      }
+    },
+    "7_page_by_page_component_breakdown": {
+      "add": {
+        "exercise_library": {
+          "layout": "Full screen list with sticky filter chips and search at the top.",
+          "components": [
+            {
+              "name": "Search bar",
+              "placement": "Top",
+              "behavior": "Filters the list by exercise name, tag, or muscle group."
+            },
+            {
+              "name": "Tag filters row",
+              "placement": "Under search bar",
+              "behavior": "Selectable chips for muscle groups and equipment types."
+            },
+            {
+              "name": "Exercise row card",
+              "placement": "Scrollable list",
+              "behavior": "Tapping the row opens /exercise/[id].",
+              "extra_demo_ui": {
+                "icon": "Small play icon on the right side of the card.",
+                "behavior": "If a primary demo exists in exercise_video_links for this exercise, tapping the play icon opens the video in an in app webview. If no demo exists, tapping the icon opens the Exercise Detail page with an empty state that prompts the user or mentor to add a demo link."
+              }
+            }
+          ]
+        },
+        "exercise_detail": {
+          "layout": "Scrollable card stack similar to the Cable Fly mock in the screenshot.",
+          "sections": [
+            {
+              "name": "Header and tags",
+              "content": "Exercise name, muscle tags, equipment tags."
+            },
+            {
+              "name": "Personal records",
+              "content": "Existing PR card section. No change in behavior."
+            },
+            {
+              "name": "Pat coaching tips",
+              "content": "Existing tips list. No change in behavior."
+            },
+            {
+              "name": "Demo videos section",
+              "content": "New section dedicated to Pat and mentor demo links.",
+              "components": [
+                {
+                  "name": "Primary demo card",
+                  "behavior": "Shows a thumbnail, title, and platform label for the primary exercise_video_links row with is_primary true and visibility_scope that includes the current user. Tapping opens the video in an in app webview or external app depending on platform."
+                },
+                {
+                  "name": "Additional demos list",
+                  "behavior": "Shows secondary videos as small cards or chips such as Pat official demo, Coach Dana variation, or My form check. Tapping any plays that video."
+                },
+                {
+                  "name": "Add demo button",
+                  "behavior": "Visible when the current user is a mentor or when the app allows user_private links. Opens a modal form with fields: video URL, title, platform select, and visibility_scope. On save it creates a new exercise_video_links row and optionally makes it primary."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "8_user_journey_script": {
+      "append_steps": [
+        "During a coaching call a mentor opens the Exercise Detail screen for Cable Fly. In the Demo videos section they tap Add demo, paste their own YouTube tutorial link, set visibility_scope to mentor_clients, and save. Their clients now see Coach specific demo video above or next to the Pat official demo.",
+        "An individual user without a mentor opens an exercise that has no demo. The Demo videos section shows an empty state card with text Add your first demo link. They paste a trusted YouTube tutorial. Pat now surfaces this user_private link as the primary demo whenever they view that exercise."
+      ]
+    },
+    "9_app_file_structure": {
+      "changes": {
+        "app": {
+          "add_routes": {
+            "library": [
+              "page.tsx for the Exercise Library list view"
+            ],
+            "exercise": {
+              "[id]": [
+                "page.tsx for Exercise Detail view with demo videos, coaching tips, and stats"
+              ]
+            }
+          }
+        },
+        "components": {
+          "ui_append": [
+            "ExerciseVideoGallery.tsx",
+            "ExerciseVideoCard.tsx",
+            "AddExerciseVideoDialog.tsx"
+          ]
+        },
+        "lib": {
+          "ai_append": [
+            "video_recommendation_rules.ts to help Pat decide when to surface Pat official demo versus mentor or user demos."
+          ],
+          "supabase_append": [
+            "exerciseVideosClient.ts helper for CRUD on exercise_video_links."
+          ]
+        },
+        "api_append": [
+          "exercise-videos/route.ts for creating, listing, and updating exercise_video_links records with role and visibility checks."
+        ]
+      }
+    }
+  }
+}
+```

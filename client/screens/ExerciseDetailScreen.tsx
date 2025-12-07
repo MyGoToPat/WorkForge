@@ -1,5 +1,5 @@
-import React from "react";
-import { View, StyleSheet, ScrollView } from "react-native";
+import React, { useState, useCallback } from "react";
+import { View, StyleSheet, ScrollView, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRoute } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
@@ -9,8 +9,12 @@ import { useQuery } from "@tanstack/react-query";
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
+import { ExerciseVideoPlayerModal } from "@/components/ExerciseVideoPlayerModal";
+import { AddExerciseDemoModal } from "@/components/AddExerciseDemoModal";
 import { Spacing, BorderRadius, Colors } from "@/constants/theme";
-import type { Exercise } from "@shared/schema";
+import { useAuth } from "@/hooks/useAuth";
+import { getApiUrl } from "@/lib/query-client";
+import type { Exercise, ExerciseVideoLink } from "@shared/schema";
 
 const DEFAULT_EXERCISE: Exercise = {
   id: "1",
@@ -19,6 +23,8 @@ const DEFAULT_EXERCISE: Exercise = {
   movementPattern: "Horizontal Push",
   equipment: "Barbell",
   videoUrl: null,
+  demoDefaultUrl: null,
+  demoDefaultOwner: null,
   isUnilateral: false,
   createdAt: new Date(),
 };
@@ -26,13 +32,40 @@ const DEFAULT_EXERCISE: Exercise = {
 export default function ExerciseDetailScreen() {
   const insets = useSafeAreaInsets();
   const route = useRoute();
+  const { user } = useAuth();
   const { exerciseId } = route.params as { exerciseId: string };
+
+  const [videoModalVisible, setVideoModalVisible] = useState(false);
+  const [addDemoModalVisible, setAddDemoModalVisible] = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState<{
+    url: string;
+    title: string;
+    platform: "youtube" | "tiktok" | "vimeo" | "other";
+  } | null>(null);
 
   const { data: exercise } = useQuery<Exercise>({
     queryKey: ["/api/exercises", exerciseId],
   });
 
+  const { data: videoLinks = [] } = useQuery<ExerciseVideoLink[]>({
+    queryKey: [`/api/exercises/${exerciseId}/videos`, user?.id ?? null],
+    queryFn: async () => {
+      const baseUrl = getApiUrl();
+      const url = new URL(`/api/exercises/${exerciseId}/videos`, baseUrl);
+      if (user?.id) {
+        url.searchParams.set("userId", user.id);
+      }
+      const response = await fetch(url.toString(), { credentials: "include" });
+      if (!response.ok) {
+        throw new Error("Failed to fetch video links");
+      }
+      return response.json();
+    },
+  });
+
   const displayExercise = exercise ?? DEFAULT_EXERCISE;
+  const primaryVideo = videoLinks.find((v) => v.isPrimary) || videoLinks[0];
+  const additionalVideos = videoLinks.filter((v) => v.id !== primaryVideo?.id);
 
   const getMuscleIcon = (muscle: string) => {
     switch (muscle) {
@@ -52,6 +85,15 @@ export default function ExerciseDetailScreen() {
         return "circle";
     }
   };
+
+  const handlePlayVideo = useCallback((video: ExerciseVideoLink) => {
+    setSelectedVideo({
+      url: video.url,
+      title: video.title,
+      platform: video.platform as "youtube" | "tiktok" | "vimeo" | "other",
+    });
+    setVideoModalVisible(true);
+  }, []);
 
   const mockPRHistory = [
     { date: "Nov 28", weight: "100kg", reps: 5 },
@@ -121,6 +163,81 @@ export default function ExerciseDetailScreen() {
               </View>
             </View>
           </View>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(150)}>
+          <Card style={styles.card} elevation={1}>
+            <View style={styles.cardHeader}>
+              <Feather name="video" size={20} color={Colors.dark.primary} />
+              <ThemedText type="h4">Demo Videos</ThemedText>
+            </View>
+            
+            {primaryVideo ? (
+              <View style={styles.videosSection}>
+                <Pressable
+                  onPress={() => handlePlayVideo(primaryVideo)}
+                  style={styles.primaryVideoCard}
+                >
+                  <View style={styles.videoThumbnail}>
+                    <Feather name="play-circle" size={40} color={Colors.dark.primary} />
+                  </View>
+                  <View style={styles.videoInfo}>
+                    <ThemedText type="body" numberOfLines={1}>
+                      {primaryVideo.title}
+                    </ThemedText>
+                    <View style={styles.platformBadge}>
+                      <ThemedText type="small" style={styles.platformText}>
+                        {primaryVideo.platform}
+                      </ThemedText>
+                    </View>
+                  </View>
+                  <Feather name="chevron-right" size={20} color={Colors.dark.textSecondary} />
+                </Pressable>
+
+                {additionalVideos.length > 0 ? (
+                  <View style={styles.additionalVideos}>
+                    <ThemedText type="small" style={styles.additionalLabel}>
+                      Additional demos
+                    </ThemedText>
+                    <View style={styles.additionalVideosList}>
+                      {additionalVideos.map((video) => (
+                        <Pressable
+                          key={video.id}
+                          onPress={() => handlePlayVideo(video)}
+                          style={styles.additionalVideoChip}
+                        >
+                          <Feather name="play" size={14} color={Colors.dark.textSecondary} />
+                          <ThemedText type="small" numberOfLines={1} style={styles.additionalVideoText}>
+                            {video.title}
+                          </ThemedText>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            ) : (
+              <View style={styles.emptyVideoState}>
+                <Feather name="video-off" size={32} color={Colors.dark.textSecondary} />
+                <ThemedText type="body" style={styles.emptyVideoText}>
+                  No demo videos yet
+                </ThemedText>
+                <ThemedText type="small" style={styles.emptyVideoSubtext}>
+                  Add a video to help with form guidance
+                </ThemedText>
+              </View>
+            )}
+
+            <Pressable
+              onPress={() => setAddDemoModalVisible(true)}
+              style={styles.addVideoButton}
+            >
+              <Feather name="plus" size={18} color={Colors.dark.primary} />
+              <ThemedText type="body" style={styles.addVideoButtonText}>
+                Add Demo Video
+              </ThemedText>
+            </Pressable>
+          </Card>
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(200)}>
@@ -215,6 +332,26 @@ export default function ExerciseDetailScreen() {
           </Card>
         </Animated.View>
       </ScrollView>
+
+      {selectedVideo ? (
+        <ExerciseVideoPlayerModal
+          visible={videoModalVisible}
+          onClose={() => {
+            setVideoModalVisible(false);
+            setSelectedVideo(null);
+          }}
+          videoUrl={selectedVideo.url}
+          title={selectedVideo.title}
+          platform={selectedVideo.platform}
+        />
+      ) : null}
+
+      <AddExerciseDemoModal
+        visible={addDemoModalVisible}
+        onClose={() => setAddDemoModalVisible(false)}
+        exerciseId={exerciseId}
+        exerciseName={displayExercise.name}
+      />
     </ThemedView>
   );
 }
@@ -274,6 +411,89 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.sm,
     marginBottom: Spacing.lg,
+  },
+  videosSection: {
+    gap: Spacing.lg,
+  },
+  primaryVideoCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: Spacing.md,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.md,
+    gap: Spacing.md,
+  },
+  videoThumbnail: {
+    width: 64,
+    height: 64,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.dark.backgroundTertiary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  videoInfo: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  platformBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: Colors.dark.backgroundTertiary,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.xs,
+  },
+  platformText: {
+    color: Colors.dark.textSecondary,
+    textTransform: "capitalize",
+  },
+  additionalVideos: {
+    gap: Spacing.sm,
+  },
+  additionalLabel: {
+    color: Colors.dark.textSecondary,
+  },
+  additionalVideosList: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+  },
+  additionalVideoChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.full,
+  },
+  additionalVideoText: {
+    color: Colors.dark.text,
+    maxWidth: 120,
+  },
+  emptyVideoState: {
+    alignItems: "center",
+    paddingVertical: Spacing.xl,
+    gap: Spacing.sm,
+  },
+  emptyVideoText: {
+    color: Colors.dark.textSecondary,
+  },
+  emptyVideoSubtext: {
+    color: Colors.dark.textSecondary,
+    textAlign: "center",
+  },
+  addVideoButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    marginTop: Spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: Colors.dark.divider,
+  },
+  addVideoButtonText: {
+    color: Colors.dark.primary,
   },
   prList: {
     gap: Spacing.sm,

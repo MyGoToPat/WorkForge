@@ -1,10 +1,12 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import {
   View,
   StyleSheet,
   FlatList,
   TextInput,
   Pressable,
+  ActivityIndicator,
+  Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
@@ -12,14 +14,17 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
 import Animated, { FadeInDown } from "react-native-reanimated";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
+import { ExerciseVideoPlayerModal } from "@/components/ExerciseVideoPlayerModal";
 import { Spacing, BorderRadius, Colors, Typography } from "@/constants/theme";
+import { getApiUrl } from "@/lib/query-client";
+import { useAuth } from "@/hooks/useAuth";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
-import type { Exercise } from "@shared/schema";
+import type { Exercise, ExerciseVideoLink } from "@shared/schema";
 
 const MUSCLE_FILTERS = [
   "All",
@@ -45,15 +50,78 @@ export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMuscle, setSelectedMuscle] = useState("All");
   const [selectedEquipment, setSelectedEquipment] = useState("All");
+  const [videoModalVisible, setVideoModalVisible] = useState(false);
+  const [loadingVideoFor, setLoadingVideoFor] = useState<string | null>(null);
+  const [selectedVideo, setSelectedVideo] = useState<{
+    url: string;
+    title: string;
+    platform: "youtube" | "tiktok" | "vimeo" | "other";
+  } | null>(null);
 
   const { data: exercisesData, isLoading } = useQuery<Exercise[]>({
     queryKey: ["/api/exercises"],
   });
 
   const exercises = exercisesData ?? [];
+
+  const handlePlayVideo = useCallback(async (exercise: Exercise) => {
+    setLoadingVideoFor(exercise.id);
+    const cacheKey = [`/api/exercises/${exercise.id}/videos`, user?.id ?? null];
+    
+    const fetchVideos = async (): Promise<ExerciseVideoLink[]> => {
+      const baseUrl = getApiUrl();
+      const url = new URL(`/api/exercises/${exercise.id}/videos`, baseUrl);
+      if (user?.id) {
+        url.searchParams.set("userId", user.id);
+      }
+      const response = await fetch(url.toString(), { credentials: "include" });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const contentLength = response.headers.get("content-length");
+      if (response.status === 204 || contentLength === "0") {
+        return [];
+      }
+      return response.json();
+    };
+
+    try {
+      const videoLinks = await queryClient.fetchQuery<ExerciseVideoLink[]>({
+        queryKey: cacheKey,
+        queryFn: fetchVideos,
+        staleTime: 30000,
+      });
+      
+      const primaryVideo = videoLinks.find((v) => v.isPrimary) || videoLinks[0];
+      
+      if (primaryVideo) {
+        setSelectedVideo({
+          url: primaryVideo.url,
+          title: primaryVideo.title,
+          platform: primaryVideo.platform as "youtube" | "tiktok" | "vimeo" | "other",
+        });
+        setVideoModalVisible(true);
+      } else {
+        navigation.navigate("ExerciseDetail", { exerciseId: exercise.id });
+      }
+    } catch (error) {
+      Alert.alert(
+        "Unable to Load Video",
+        "Could not load demo videos. Would you like to try again?",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Retry", onPress: () => handlePlayVideo(exercise) },
+        ]
+      );
+    } finally {
+      setLoadingVideoFor(null);
+    }
+  }, [navigation, queryClient, user?.id]);
 
   const filteredExercises = useMemo(() => {
     return exercises.filter((exercise) => {
@@ -128,10 +196,27 @@ export default function LibraryScreen() {
               </View>
             </View>
           </View>
+          <Pressable
+            onPress={() => handlePlayVideo(item)}
+            style={styles.playButton}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            disabled={loadingVideoFor === item.id}
+          >
+            {loadingVideoFor === item.id ? (
+              <ActivityIndicator size="small" color={Colors.dark.primary} />
+            ) : (
+              <Feather
+                name="play-circle"
+                size={24}
+                color={Colors.dark.primary}
+              />
+            )}
+          </Pressable>
           <Feather
             name="chevron-right"
             size={20}
             color={Colors.dark.textSecondary}
+            style={styles.chevron}
           />
         </View>
       </Card>
@@ -251,6 +336,19 @@ export default function LibraryScreen() {
           </View>
         }
       />
+      
+      {selectedVideo ? (
+        <ExerciseVideoPlayerModal
+          visible={videoModalVisible}
+          onClose={() => {
+            setVideoModalVisible(false);
+            setSelectedVideo(null);
+          }}
+          videoUrl={selectedVideo.url}
+          title={selectedVideo.title}
+          platform={selectedVideo.platform}
+        />
+      ) : null}
     </ThemedView>
   );
 }
@@ -345,6 +443,13 @@ const styles = StyleSheet.create({
   },
   tagText: {
     color: Colors.dark.textSecondary,
+  },
+  playButton: {
+    padding: Spacing.sm,
+    marginRight: Spacing.xs,
+  },
+  chevron: {
+    marginLeft: Spacing.xs,
   },
   emptyContainer: {
     alignItems: "center",

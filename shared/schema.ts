@@ -40,7 +40,22 @@ export const exerciseLibrary = pgTable("exercise_library", {
   movementPattern: text("movement_pattern").notNull(),
   equipment: text("equipment").notNull(),
   videoUrl: text("video_url"),
+  demoDefaultUrl: text("demo_default_url"),
+  demoDefaultOwner: text("demo_default_owner").$type<"system" | "mentor" | "user">(),
   isUnilateral: boolean("is_unilateral").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Exercise video links - demo videos for exercises
+export const exerciseVideoLinks = pgTable("exercise_video_links", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  exerciseId: varchar("exercise_id").references(() => exerciseLibrary.id).notNull(),
+  createdByUserId: varchar("created_by_user_id").references(() => users.id),
+  visibilityScope: text("visibility_scope").$type<"global_default" | "mentor_clients" | "user_private">().notNull().default("global_default"),
+  platform: text("platform").$type<"youtube" | "tiktok" | "vimeo" | "other">().notNull().default("youtube"),
+  title: text("title").notNull(),
+  url: text("url").notNull(),
+  isPrimary: boolean("is_primary").default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -191,6 +206,16 @@ export const voiceInteractionsRelations = relations(voiceInteractions, ({ one })
   session: one(sessions, { fields: [voiceInteractions.sessionId], references: [sessions.id] }),
 }));
 
+export const exerciseVideoLinksRelations = relations(exerciseVideoLinks, ({ one }) => ({
+  exercise: one(exerciseLibrary, { fields: [exerciseVideoLinks.exerciseId], references: [exerciseLibrary.id] }),
+  createdByUser: one(users, { fields: [exerciseVideoLinks.createdByUserId], references: [users.id] }),
+}));
+
+export const exerciseLibraryRelations = relations(exerciseLibrary, ({ many }) => ({
+  videoLinks: many(exerciseVideoLinks),
+  sessionExercises: many(sessionExercises),
+}));
+
 // Zod schemas for validation
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export const selectUserSchema = createSelectSchema(users);
@@ -220,3 +245,7 @@ export type ReadinessScore = typeof userReadinessScores.$inferSelect;
 export const insertGamificationStatSchema = createInsertSchema(gamificationStats).omit({ id: true, createdAt: true });
 export type InsertGamificationStat = z.infer<typeof insertGamificationStatSchema>;
 export type GamificationStat = typeof gamificationStats.$inferSelect;
+
+export const insertExerciseVideoLinkSchema = createInsertSchema(exerciseVideoLinks).omit({ id: true, createdAt: true });
+export type InsertExerciseVideoLink = z.infer<typeof insertExerciseVideoLinkSchema>;
+export type ExerciseVideoLink = typeof exerciseVideoLinks.$inferSelect;

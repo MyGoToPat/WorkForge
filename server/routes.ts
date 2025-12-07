@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { storage } from "./storage";
 import { getPatResponse, generateWorkoutPlan, getCurrentPeriodizationBlock, getPeriodizationPlan } from "./openai";
 import { seedExerciseLibrary } from "./seed-exercises";
-import { insertUserSchema, insertSessionSchema, insertExerciseSetSchema, insertReadinessScoreSchema } from "@shared/schema";
+import { insertUserSchema, insertSessionSchema, insertExerciseSetSchema, insertReadinessScoreSchema, insertExerciseVideoLinkSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Auth routes
@@ -262,6 +262,73 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Periodization error:", error);
       res.status(500).json({ error: "Failed to get periodization plan" });
+    }
+  });
+
+  // Exercise video links routes
+  app.get("/api/exercises/:exerciseId/videos", async (req, res) => {
+    try {
+      const { exerciseId } = req.params;
+      const userId = req.query.userId as string | undefined;
+      const videos = await storage.getExerciseVideoLinks(exerciseId, userId);
+      res.json(videos);
+    } catch (error) {
+      console.error("Get exercise videos error:", error);
+      res.status(500).json({ error: "Failed to get exercise videos" });
+    }
+  });
+
+  app.post("/api/exercise-videos", async (req, res) => {
+    try {
+      const parsed = insertExerciseVideoLinkSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.message });
+      }
+      const video = await storage.createExerciseVideoLink(parsed.data as any);
+      res.json(video);
+    } catch (error) {
+      console.error("Create exercise video error:", error);
+      res.status(500).json({ error: "Failed to create exercise video" });
+    }
+  });
+
+  app.patch("/api/exercise-videos/:id", async (req, res) => {
+    try {
+      const video = await storage.updateExerciseVideoLink(req.params.id, req.body);
+      if (!video) {
+        return res.status(404).json({ error: "Video not found" });
+      }
+      res.json(video);
+    } catch (error) {
+      console.error("Update exercise video error:", error);
+      res.status(500).json({ error: "Failed to update exercise video" });
+    }
+  });
+
+  app.delete("/api/exercise-videos/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteExerciseVideoLink(req.params.id);
+      if (!success) {
+        return res.status(404).json({ error: "Video not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Delete exercise video error:", error);
+      res.status(500).json({ error: "Failed to delete exercise video" });
+    }
+  });
+
+  app.post("/api/exercise-videos/:id/set-primary", async (req, res) => {
+    try {
+      const { exerciseId } = req.body;
+      if (!exerciseId) {
+        return res.status(400).json({ error: "Exercise ID required" });
+      }
+      await storage.setPrimaryVideoLink(exerciseId, req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Set primary video error:", error);
+      res.status(500).json({ error: "Failed to set primary video" });
     }
   });
 

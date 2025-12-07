@@ -14,6 +14,8 @@ import {
   type InsertReadinessScore,
   type GamificationStat,
   type InsertGamificationStat,
+  type ExerciseVideoLink,
+  type InsertExerciseVideoLink,
   users,
   exerciseLibrary,
   sessions,
@@ -21,6 +23,7 @@ import {
   exerciseSets,
   userReadinessScores,
   gamificationStats,
+  exerciseVideoLinks,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
@@ -69,6 +72,14 @@ export interface IStorage {
   }>;
   getPersonalRecords(userId: string): Promise<any[]>;
   getWeeklyMuscleVolume(userId: string): Promise<Record<string, number>>;
+
+  // Exercise Video Links
+  getExerciseVideoLinks(exerciseId: string, userId?: string): Promise<ExerciseVideoLink[]>;
+  getExerciseVideoLink(id: string): Promise<ExerciseVideoLink | undefined>;
+  createExerciseVideoLink(link: InsertExerciseVideoLink): Promise<ExerciseVideoLink>;
+  updateExerciseVideoLink(id: string, data: Partial<InsertExerciseVideoLink>): Promise<ExerciseVideoLink | undefined>;
+  deleteExerciseVideoLink(id: string): Promise<boolean>;
+  setPrimaryVideoLink(exerciseId: string, videoLinkId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -367,6 +378,55 @@ export class DatabaseStorage implements IStorage {
     }
 
     return muscleVolume;
+  }
+
+  // Exercise Video Links
+  async getExerciseVideoLinks(exerciseId: string, userId?: string): Promise<ExerciseVideoLink[]> {
+    const links = await db.select().from(exerciseVideoLinks)
+      .where(eq(exerciseVideoLinks.exerciseId, exerciseId))
+      .orderBy(desc(exerciseVideoLinks.isPrimary), exerciseVideoLinks.createdAt);
+    
+    return links.filter(link => {
+      if (link.visibilityScope === "global_default") return true;
+      if (link.visibilityScope === "user_private" && userId && link.createdByUserId === userId) return true;
+      return false;
+    });
+  }
+
+  async getExerciseVideoLink(id: string): Promise<ExerciseVideoLink | undefined> {
+    const [link] = await db.select().from(exerciseVideoLinks)
+      .where(eq(exerciseVideoLinks.id, id));
+    return link || undefined;
+  }
+
+  async createExerciseVideoLink(link: InsertExerciseVideoLink): Promise<ExerciseVideoLink> {
+    const [created] = await db.insert(exerciseVideoLinks).values(link).returning();
+    return created;
+  }
+
+  async updateExerciseVideoLink(id: string, data: Partial<InsertExerciseVideoLink>): Promise<ExerciseVideoLink | undefined> {
+    const [updated] = await db.update(exerciseVideoLinks)
+      .set(data)
+      .where(eq(exerciseVideoLinks.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteExerciseVideoLink(id: string): Promise<boolean> {
+    const result = await db.delete(exerciseVideoLinks)
+      .where(eq(exerciseVideoLinks.id, id))
+      .returning();
+    return result.length > 0;
+  }
+
+  async setPrimaryVideoLink(exerciseId: string, videoLinkId: string): Promise<void> {
+    await db.update(exerciseVideoLinks)
+      .set({ isPrimary: false })
+      .where(eq(exerciseVideoLinks.exerciseId, exerciseId));
+    
+    await db.update(exerciseVideoLinks)
+      .set({ isPrimary: true })
+      .where(eq(exerciseVideoLinks.id, videoLinkId));
   }
 }
 
