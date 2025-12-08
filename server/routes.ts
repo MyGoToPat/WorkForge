@@ -454,6 +454,190 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Favorite Exercises routes
+  app.get("/api/favorites/:userId", async (req, res) => {
+    try {
+      const favoriteIds = await storage.getUserFavoriteExerciseIds(req.params.userId);
+      res.json(favoriteIds);
+    } catch (error) {
+      console.error("Get favorites error:", error);
+      res.status(500).json({ error: "Failed to get favorites" });
+    }
+  });
+
+  app.post("/api/favorites/:userId/:exerciseId", async (req, res) => {
+    try {
+      const favorite = await storage.addFavoriteExercise(req.params.userId, req.params.exerciseId);
+      res.json(favorite);
+    } catch (error) {
+      console.error("Add favorite error:", error);
+      res.status(500).json({ error: "Failed to add favorite" });
+    }
+  });
+
+  app.delete("/api/favorites/:userId/:exerciseId", async (req, res) => {
+    try {
+      const removed = await storage.removeFavoriteExercise(req.params.userId, req.params.exerciseId);
+      res.json({ success: removed });
+    } catch (error) {
+      console.error("Remove favorite error:", error);
+      res.status(500).json({ error: "Failed to remove favorite" });
+    }
+  });
+
+  // Generated Routines routes
+  app.get("/api/routines/:userId", async (req, res) => {
+    try {
+      const routines = await storage.getUserGeneratedRoutines(req.params.userId);
+      res.json(routines);
+    } catch (error) {
+      console.error("Get routines error:", error);
+      res.status(500).json({ error: "Failed to get routines" });
+    }
+  });
+
+  app.get("/api/routines/detail/:routineId", async (req, res) => {
+    try {
+      const routine = await storage.getGeneratedRoutine(req.params.routineId);
+      if (!routine) {
+        return res.status(404).json({ error: "Routine not found" });
+      }
+      res.json(routine);
+    } catch (error) {
+      console.error("Get routine error:", error);
+      res.status(500).json({ error: "Failed to get routine" });
+    }
+  });
+
+  app.delete("/api/routines/:routineId", async (req, res) => {
+    try {
+      const deleted = await storage.deleteGeneratedRoutine(req.params.routineId);
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Delete routine error:", error);
+      res.status(500).json({ error: "Failed to delete routine" });
+    }
+  });
+
+  // Pat AI - Generate Routine from Favorites with natural language
+  app.post("/api/pat/generate-routine", async (req, res) => {
+    try {
+      const { userId, request, userProfile } = req.body;
+      
+      if (!userId || !request) {
+        return res.status(400).json({ error: "User ID and request required" });
+      }
+
+      // Get user's favorite exercises
+      const favoriteIds = await storage.getUserFavoriteExerciseIds(userId);
+      const allExercises = await storage.getExercises();
+      
+      // Filter to only favorited exercises, or use all if no favorites
+      const exercisesToUse = favoriteIds.length > 0 
+        ? allExercises.filter(e => favoriteIds.includes(e.id))
+        : allExercises;
+
+      if (exercisesToUse.length === 0) {
+        return res.status(400).json({ 
+          error: "No exercises available. Please favorite some exercises in the Library first." 
+        });
+      }
+
+      // Group exercises by muscle target for better routine building
+      const exercisesByMuscle: Record<string, typeof exercisesToUse> = {};
+      for (const exercise of exercisesToUse) {
+        const muscle = exercise.muscleTarget;
+        if (!exercisesByMuscle[muscle]) {
+          exercisesByMuscle[muscle] = [];
+        }
+        exercisesByMuscle[muscle].push(exercise);
+      }
+
+      const response = await getPatResponse(
+        `Build a workout routine based on this request: "${request}"
+        
+User has ${favoriteIds.length > 0 ? `${favoriteIds.length} favorite exercises` : 'no favorites set, using full library'}.
+
+Available exercises by muscle group:
+${Object.entries(exercisesByMuscle).map(([muscle, exs]) => 
+  `${muscle}: ${exs.map(e => `${e.name} (${e.equipment})`).join(', ')}`
+).join('\n')}
+
+User profile: ${JSON.stringify(userProfile || {})}
+
+IMPORTANT: You MUST respond with ONLY valid JSON (no markdown, no code blocks, no explanation text).
+Generate a complete routine with this exact structure:
+{
+  "name": "Routine name based on the request",
+  "description": "Brief description of the routine",
+  "daysPerWeek": number of training days,
+  "weeklySchedule": [
+    {
+      "dayOfWeek": "Day name (e.g., Tuesday)",
+      "focus": "Muscle focus (e.g., Push, Pull, Legs)",
+      "exercises": [
+        {
+          "exerciseId": "exact exercise ID from the list",
+          "exerciseName": "exercise name",
+          "sets": number of sets,
+          "reps": "rep range like 8-12",
+          "restSeconds": rest between sets,
+          "notes": "optional coaching notes"
+        }
+      ]
+    }
+  ],
+  "patNotes": "Overall coaching notes about the routine"
+}
+
+Use ONLY exercises from the available list above. Match the exact exercise IDs.`,
+        { 
+          currentExercise: "routine_builder",
+          availableExercises: exercisesToUse.map(e => ({ id: e.id, name: e.name, muscleTarget: e.muscleTarget }))
+        }
+      );
+
+      // Parse the routine from Pat's response
+      let routineData;
+      try {
+        // Try to extract JSON from the response
+        const jsonMatch = response.message.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          routineData = JSON.parse(jsonMatch[0]);
+        } else {
+          throw new Error("No JSON found in response");
+        }
+      } catch (parseError) {
+        console.error("Failed to parse routine JSON:", parseError);
+        return res.status(500).json({ 
+          error: "Failed to parse routine. Please try again.",
+          patMessage: response.message
+        });
+      }
+
+      // Save the routine to the database
+      const savedRoutine = await storage.createGeneratedRoutine({
+        userId,
+        name: routineData.name || "Custom Routine",
+        description: routineData.description,
+        daysPerWeek: routineData.daysPerWeek || routineData.weeklySchedule?.length || 4,
+        weeklySchedule: routineData.weeklySchedule || [],
+        isActive: true,
+        patNotes: routineData.patNotes,
+      });
+
+      res.json({
+        routine: savedRoutine,
+        patMessage: `I've created your "${savedRoutine.name}" routine with ${savedRoutine.daysPerWeek} training days! ${routineData.patNotes || ''}`,
+        usedFavorites: favoriteIds.length > 0,
+        exercisesUsed: exercisesToUse.length,
+      });
+    } catch (error) {
+      console.error("Routine generation error:", error);
+      res.status(500).json({ error: "Failed to generate routine" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
