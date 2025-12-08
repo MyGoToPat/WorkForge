@@ -55,6 +55,8 @@ Preferred communication style: Simple, everyday language.
 - `/api/exercises/*` - Exercise library access
 - `/api/readiness/*` - Daily readiness score retrieval
 - `/api/gamification/*` - Progress statistics and achievements
+- `/api/favorites/:userId` - User's favorite exercises (GET/POST/DELETE)
+- `/api/pat/generate-routine` - AI routine generation using favorite exercises
 
 **AI Integration**: OpenAI-compatible API integration (currently using Replit AI Integrations service) for Pat AI coach functionality. The system uses GPT-5 for generating workout plans, providing coaching cues, and making real-time programming adjustments based on structured JSON responses.
 
@@ -73,6 +75,10 @@ The database schema defines the following core entities:
 **Sessions**: Individual workout instances with planned/actual duration, completion status, subjective difficulty ratings, and optional voice chat logs with Pat.
 
 **Session Exercises**: Junction table linking exercises to sessions with planned/completed set counts and ordering.
+
+**User Favorite Exercises**: Junction table storing user's preferred exercises for personalized routine generation. Each record links a user to an exercise they've marked as a favorite.
+
+**User Routines**: Stores AI-generated workout routines including name, description, weekly schedule, and the exercises used. Created through the "Generate Custom Routine" feature on Dashboard.
 
 **Exercise Sets**: Granular set-level data capturing weight, reps, RPE (Rate of Perceived Exertion), rest intervals, and optional performance notes.
 
