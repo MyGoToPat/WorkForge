@@ -107,9 +107,9 @@ export function RoutineBuilderModal({ visible, onClose, onSuccess }: RoutineBuil
   const error = generateRoutineMutation.error;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
       <BlurView intensity={40} style={styles.backdrop} tint="dark">
-        <Pressable style={styles.backdropTouch} onPress={handleClose} />
+        <Pressable style={styles.backdropTouch} onPress={handleClose} accessibilityRole="button" accessibilityLabel="Close modal" />
         <View style={[styles.container, { paddingBottom: insets.bottom + Spacing.lg }]}>
           <View style={styles.handle} />
           
@@ -126,7 +126,12 @@ export function RoutineBuilderModal({ visible, onClose, onSuccess }: RoutineBuil
                 }
               </ThemedText>
             </View>
-            <Pressable onPress={handleClose} style={styles.closeButton}>
+            <Pressable 
+              onPress={handleClose} 
+              style={styles.closeButton}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
               <Feather name="x" size={24} color={Colors.dark.textSecondary} />
             </Pressable>
           </View>

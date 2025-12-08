@@ -233,25 +233,27 @@ export default function DashboardScreen() {
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(200)}>
-          <Pressable onPress={() => setRoutineModalVisible(true)}>
-            <Card style={styles.generateRoutineCard} elevation={1}>
-              <View style={styles.generateRoutineContent}>
-                <View style={styles.generateRoutineIcon}>
-                  <Feather name="zap" size={24} color={Colors.dark.patAccent} />
-                </View>
-                <View style={styles.generateRoutineText}>
-                  <ThemedText type="h4">Generate Custom Routine</ThemedText>
-                  <ThemedText type="small" style={styles.generateRoutineSubtext}>
-                    {favoriteIds.length > 0 
-                      ? `Pat will use your ${favoriteIds.length} favorite exercises`
-                      : "Ask Pat to build a routine from your favorites"
-                    }
-                  </ThemedText>
-                </View>
-                <Feather name="chevron-right" size={20} color={Colors.dark.textSecondary} />
+          <Card 
+            style={styles.generateRoutineCard} 
+            elevation={1}
+            onPress={() => setRoutineModalVisible(true)}
+          >
+            <View style={styles.generateRoutineContent}>
+              <View style={styles.generateRoutineIcon}>
+                <Feather name="zap" size={24} color={Colors.dark.patAccent} />
               </View>
-            </Card>
-          </Pressable>
+              <View style={styles.generateRoutineText}>
+                <ThemedText type="h4">Generate Custom Routine</ThemedText>
+                <ThemedText type="small" style={styles.generateRoutineSubtext}>
+                  {favoriteIds.length > 0 
+                    ? `Pat will use your ${favoriteIds.length} favorite exercises`
+                    : "Ask Pat to build a routine from your favorites"
+                  }
+                </ThemedText>
+              </View>
+              <Feather name="chevron-right" size={20} color={Colors.dark.textSecondary} />
+            </View>
+          </Card>
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(250)}>
