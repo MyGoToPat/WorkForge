@@ -132,7 +132,7 @@ The app uses a simplified email-based authentication with mock credentials for p
 
 **Development**: Dual-process setup running Expo development server (Metro bundler on port 8081) and Express API server (port 5000) concurrently. Environment variables configure proxying between services using Replit's dev domain.
 
-**API URL Routing**: The client uses the `EXPO_PUBLIC_DOMAIN` environment variable (set with `:5000` suffix) to construct API URLs. Both web and native Expo Go platforms need the explicit `:5000` port to reach the Express server, since Replit routes port 80 to Metro (8081).
+**API URL Routing**: The client uses `EXPO_PUBLIC_DOMAIN` environment variable (set with `:5000` suffix) to construct API URLs. For native Expo Go builds, environment variables set via shell expansion in package.json don't get inlined properly at bundle time, so `app.config.js` provides a fallback via `Constants.expoConfig.extra.apiDomain`. The `getApiUrl()` function in `client/lib/query-client.ts` tries `EXPO_PUBLIC_DOMAIN` first, then falls back to `Constants.extra.apiDomain`. Both web and native Expo Go platforms need the explicit `:5000` port to reach the Express server, since Replit routes port 80 to Metro (8081).
 
 **Demo Credentials**: info@hipat.app / admin123
 
