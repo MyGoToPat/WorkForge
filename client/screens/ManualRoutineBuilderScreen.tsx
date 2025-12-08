@@ -549,15 +549,26 @@ export default function ManualRoutineBuilderScreen() {
                     selectedDayIndex === index && styles.dayTabActive,
                   ]}
                 >
-                  <TextInput
-                    value={day.name}
-                    onChangeText={(text) => updateDayName(index, text)}
-                    style={[
-                      styles.dayTabText,
-                      { color: selectedDayIndex === index ? Colors.dark.primary : theme.textSecondary },
-                    ]}
-                    selectTextOnFocus
-                  />
+                  <View style={styles.dayTabContent}>
+                    <TextInput
+                      value={day.name}
+                      onChangeText={(text) => updateDayName(index, text)}
+                      style={[
+                        styles.dayTabText,
+                        { color: selectedDayIndex === index ? Colors.dark.primary : theme.textSecondary },
+                      ]}
+                      selectTextOnFocus
+                    />
+                    <ThemedText 
+                      type="small" 
+                      style={[
+                        styles.dayTabCount,
+                        { color: selectedDayIndex === index ? Colors.dark.primary : theme.textSecondary }
+                      ]}
+                    >
+                      {day.exercises.length} {day.exercises.length === 1 ? 'exercise' : 'exercises'}
+                    </ThemedText>
+                  </View>
                   {days.length > 1 ? (
                     <Pressable
                       onPress={() => removeDay(index)}
@@ -1181,6 +1192,13 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.dark.primary + "20",
     borderWidth: 1,
     borderColor: Colors.dark.primary,
+  },
+  dayTabContent: {
+    flexDirection: "column",
+  },
+  dayTabCount: {
+    fontSize: 10,
+    opacity: 0.7,
   },
   dayTabText: {
     fontSize: Typography.small.fontSize,
