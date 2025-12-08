@@ -14,14 +14,15 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
 import Animated, { FadeInDown } from "react-native-reanimated";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
 
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
 import { ExerciseVideoPlayerModal } from "@/components/ExerciseVideoPlayerModal";
 import { Spacing, BorderRadius, Colors, Typography } from "@/constants/theme";
-import { getApiUrl } from "@/lib/query-client";
+import { getApiUrl, apiRequest } from "@/lib/query-client";
 import { useAuth } from "@/hooks/useAuth";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { Exercise, ExerciseVideoLink } from "@shared/schema";
@@ -55,8 +56,10 @@ export default function LibraryScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMuscle, setSelectedMuscle] = useState("All");
   const [selectedEquipment, setSelectedEquipment] = useState("All");
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [videoModalVisible, setVideoModalVisible] = useState(false);
   const [loadingVideoFor, setLoadingVideoFor] = useState<string | null>(null);
+  const [togglingFavorite, setTogglingFavorite] = useState<string | null>(null);
   const [selectedVideo, setSelectedVideo] = useState<{
     url: string;
     title: string;
@@ -66,6 +69,59 @@ export default function LibraryScreen() {
   const { data: exercisesData, isLoading } = useQuery<Exercise[]>({
     queryKey: ["/api/exercises"],
   });
+
+  const { data: favoriteIds = [] } = useQuery<string[]>({
+    queryKey: ["/api/favorites", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const baseUrl = getApiUrl();
+      const url = new URL(`/api/favorites/${user.id}`, baseUrl);
+      const response = await fetch(url.toString(), { credentials: "include" });
+      if (!response.ok) return [];
+      return response.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  const addFavoriteMutation = useMutation({
+    mutationFn: async (exerciseId: string) => {
+      if (!user?.id) throw new Error("Not logged in");
+      return apiRequest("POST", `/api/favorites/${user.id}/${exerciseId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/favorites", user?.id] });
+    },
+  });
+
+  const removeFavoriteMutation = useMutation({
+    mutationFn: async (exerciseId: string) => {
+      if (!user?.id) throw new Error("Not logged in");
+      return apiRequest("DELETE", `/api/favorites/${user.id}/${exerciseId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/favorites", user?.id] });
+    },
+  });
+
+  const handleToggleFavorite = useCallback(async (exerciseId: string) => {
+    if (!user?.id) return;
+    setTogglingFavorite(exerciseId);
+    
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const isFavorited = favoriteIds.includes(exerciseId);
+      
+      if (isFavorited) {
+        await removeFavoriteMutation.mutateAsync(exerciseId);
+      } else {
+        await addFavoriteMutation.mutateAsync(exerciseId);
+      }
+    } catch (error) {
+      console.error("Failed to toggle favorite:", error);
+    } finally {
+      setTogglingFavorite(null);
+    }
+  }, [user?.id, favoriteIds, addFavoriteMutation, removeFavoriteMutation]);
 
   const exercises = exercisesData ?? [];
 
@@ -132,9 +188,11 @@ export default function LibraryScreen() {
         selectedMuscle === "All" || exercise.muscleTarget === selectedMuscle;
       const matchesEquipment =
         selectedEquipment === "All" || exercise.equipment === selectedEquipment;
-      return matchesSearch && matchesMuscle && matchesEquipment;
+      const matchesFavorites =
+        !showFavoritesOnly || favoriteIds.includes(exercise.id);
+      return matchesSearch && matchesMuscle && matchesEquipment && matchesFavorites;
     });
-  }, [exercises, searchQuery, selectedMuscle, selectedEquipment]);
+  }, [exercises, searchQuery, selectedMuscle, selectedEquipment, showFavoritesOnly, favoriteIds]);
 
   const handleExercisePress = (exercise: Exercise) => {
     navigation.navigate("ExerciseDetail", { exerciseId: exercise.id });
@@ -159,69 +217,91 @@ export default function LibraryScreen() {
     }
   };
 
-  const renderExercise = ({ item, index }: { item: Exercise; index: number }) => (
-    <Animated.View entering={FadeInDown.delay(index * 50)}>
-      <Card
-        style={styles.exerciseCard}
-        elevation={1}
-        onPress={() => handleExercisePress(item)}
-      >
-        <View style={styles.exerciseContent}>
-          <View
-            style={[
-              styles.exerciseIcon,
-              { backgroundColor: Colors.dark.backgroundSecondary },
-            ]}
-          >
-            <Feather
-              name={getMuscleIcon(item.muscleTarget) as any}
-              size={24}
-              color={Colors.dark.primary}
-            />
-          </View>
-          <View style={styles.exerciseInfo}>
-            <ThemedText type="h4" numberOfLines={1}>
-              {item.name}
-            </ThemedText>
-            <View style={styles.exerciseTags}>
-              <View style={styles.tag}>
-                <ThemedText type="small" style={styles.tagText}>
-                  {item.muscleTarget}
-                </ThemedText>
-              </View>
-              <View style={styles.tag}>
-                <ThemedText type="small" style={styles.tagText}>
-                  {item.equipment}
-                </ThemedText>
-              </View>
-            </View>
-          </View>
-          <Pressable
-            onPress={() => handlePlayVideo(item)}
-            style={styles.playButton}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            disabled={loadingVideoFor === item.id}
-          >
-            {loadingVideoFor === item.id ? (
-              <ActivityIndicator size="small" color={Colors.dark.primary} />
-            ) : (
+  const renderExercise = ({ item, index }: { item: Exercise; index: number }) => {
+    const isFavorited = favoriteIds.includes(item.id);
+    const isToggling = togglingFavorite === item.id;
+    
+    return (
+      <Animated.View entering={FadeInDown.delay(index * 50)}>
+        <Card
+          style={styles.exerciseCard}
+          elevation={1}
+          onPress={() => handleExercisePress(item)}
+        >
+          <View style={styles.exerciseContent}>
+            <View
+              style={[
+                styles.exerciseIcon,
+                { backgroundColor: Colors.dark.backgroundSecondary },
+              ]}
+            >
               <Feather
-                name="play-circle"
+                name={getMuscleIcon(item.muscleTarget) as any}
                 size={24}
                 color={Colors.dark.primary}
               />
-            )}
-          </Pressable>
-          <Feather
-            name="chevron-right"
-            size={20}
-            color={Colors.dark.textSecondary}
-            style={styles.chevron}
-          />
-        </View>
-      </Card>
-    </Animated.View>
-  );
+            </View>
+            <View style={styles.exerciseInfo}>
+              <ThemedText type="h4" numberOfLines={1}>
+                {item.name}
+              </ThemedText>
+              <View style={styles.exerciseTags}>
+                <View style={styles.tag}>
+                  <ThemedText type="small" style={styles.tagText}>
+                    {item.muscleTarget}
+                  </ThemedText>
+                </View>
+                <View style={styles.tag}>
+                  <ThemedText type="small" style={styles.tagText}>
+                    {item.equipment}
+                  </ThemedText>
+                </View>
+              </View>
+            </View>
+            <Pressable
+              onPress={() => handleToggleFavorite(item.id)}
+              style={styles.favoriteButton}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              disabled={isToggling}
+            >
+              {isToggling ? (
+                <ActivityIndicator size="small" color={Colors.dark.danger} />
+              ) : (
+                <Feather
+                  name={isFavorited ? "heart" : "heart"}
+                  size={22}
+                  color={isFavorited ? Colors.dark.danger : Colors.dark.textSecondary}
+                  style={isFavorited ? styles.heartFilled : undefined}
+                />
+              )}
+            </Pressable>
+            <Pressable
+              onPress={() => handlePlayVideo(item)}
+              style={styles.playButton}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              disabled={loadingVideoFor === item.id}
+            >
+              {loadingVideoFor === item.id ? (
+                <ActivityIndicator size="small" color={Colors.dark.primary} />
+              ) : (
+                <Feather
+                  name="play-circle"
+                  size={24}
+                  color={Colors.dark.primary}
+                />
+              )}
+            </Pressable>
+            <Feather
+              name="chevron-right"
+              size={20}
+              color={Colors.dark.textSecondary}
+              style={styles.chevron}
+            />
+          </View>
+        </Card>
+      </Animated.View>
+    );
+  };
 
   return (
     <ThemedView style={styles.container}>
@@ -235,25 +315,47 @@ export default function LibraryScreen() {
           Exercise Library
         </ThemedText>
 
-        <View style={styles.searchContainer}>
-          <Feather
-            name="search"
-            size={20}
-            color={Colors.dark.textSecondary}
-            style={styles.searchIcon}
-          />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search exercises..."
-            placeholderTextColor={Colors.dark.textSecondary}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery("")}>
-              <Feather name="x" size={20} color={Colors.dark.textSecondary} />
-            </Pressable>
-          )}
+        <View style={styles.searchRow}>
+          <View style={styles.searchContainer}>
+            <Feather
+              name="search"
+              size={20}
+              color={Colors.dark.textSecondary}
+              style={styles.searchIcon}
+            />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search exercises..."
+              placeholderTextColor={Colors.dark.textSecondary}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 ? (
+              <Pressable onPress={() => setSearchQuery("")}>
+                <Feather name="x" size={20} color={Colors.dark.textSecondary} />
+              </Pressable>
+            ) : null}
+          </View>
+          <Pressable
+            onPress={() => setShowFavoritesOnly(!showFavoritesOnly)}
+            style={[
+              styles.favoritesToggle,
+              showFavoritesOnly && styles.favoritesToggleActive,
+            ]}
+          >
+            <Feather
+              name="heart"
+              size={20}
+              color={showFavoritesOnly ? Colors.dark.danger : Colors.dark.textSecondary}
+            />
+            {favoriteIds.length > 0 ? (
+              <View style={styles.favoriteBadge}>
+                <ThemedText type="small" style={styles.favoriteBadgeText}>
+                  {favoriteIds.length}
+                </ThemedText>
+              </View>
+            ) : null}
+          </Pressable>
         </View>
 
         <View style={styles.filtersContainer}>
@@ -366,14 +468,20 @@ const styles = StyleSheet.create({
   screenTitle: {
     marginBottom: Spacing.lg,
   },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
   searchContainer: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: Colors.dark.backgroundDefault,
     borderRadius: BorderRadius.md,
     paddingHorizontal: Spacing.md,
     height: Spacing.inputHeight,
-    marginBottom: Spacing.md,
   },
   searchIcon: {
     marginRight: Spacing.sm,
@@ -382,6 +490,37 @@ const styles = StyleSheet.create({
     flex: 1,
     color: Colors.dark.text,
     fontSize: Typography.body.fontSize,
+  },
+  favoritesToggle: {
+    width: Spacing.inputHeight,
+    height: Spacing.inputHeight,
+    backgroundColor: Colors.dark.backgroundDefault,
+    borderRadius: BorderRadius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: Colors.dark.divider,
+  },
+  favoritesToggleActive: {
+    borderColor: Colors.dark.danger,
+    backgroundColor: Colors.dark.backgroundSecondary,
+  },
+  favoriteBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    backgroundColor: Colors.dark.danger,
+    borderRadius: BorderRadius.full,
+    minWidth: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  favoriteBadgeText: {
+    color: Colors.dark.text,
+    fontSize: 10,
+    fontWeight: "700",
   },
   filtersContainer: {
     marginBottom: Spacing.sm,
@@ -443,6 +582,13 @@ const styles = StyleSheet.create({
   },
   tagText: {
     color: Colors.dark.textSecondary,
+  },
+  favoriteButton: {
+    padding: Spacing.sm,
+    marginRight: Spacing.xs,
+  },
+  heartFilled: {
+    opacity: 1,
   },
   playButton: {
     padding: Spacing.sm,
