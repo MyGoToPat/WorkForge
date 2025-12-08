@@ -1,0 +1,367 @@
+# Workout Routine Builder - Implementation Instructions for Replit
+
+## STOP: Pre-Check First (Do NOT Skip)
+
+Before writing ANY code, run these checks:
+
+```bash
+# Check 1: Existing routes
+grep -r "routines\|programs" app/ --include="*.tsx" --include="*.ts"
+
+# Check 2: Existing components
+find . -name "*Builder*" -o -name "*Routine*" -o -name "*Program*" | grep -E "\.(tsx|ts)$"
+
+# Check 3: Database tables
+# In Supabase SQL editor, run:
+SELECT table_name FROM information_schema.tables WHERE table_schema = 'public';
+```
+
+**Decision Tree:**
+- If routes/components exist → Extend them, don't rebuild
+- If tables exist but incomplete → Add missing columns
+- If nothing exists → Build from scratch per this spec
+
+---
+
+## Phase 1: Database Schema
+
+### Create Tables (if missing)
+
+```sql
+-- 1. Exercise Library (seed with 100+ exercises)
+CREATE TABLE IF NOT EXISTS exercise_library (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT UNIQUE NOT NULL,
+  muscle_target TEXT NOT NULL,
+  secondary_muscles TEXT[],
+  movement_pattern TEXT NOT NULL,
+  equipment TEXT NOT NULL,
+  description TEXT,
+  difficulty TEXT DEFAULT 'intermediate',
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- 2. Main Routines table
+CREATE TABLE IF NOT EXISTS routines (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES auth.users NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT,
+  split_type TEXT DEFAULT 'custom',
+  training_days_per_week INTEGER DEFAULT 3,
+  is_active BOOLEAN DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- 3. Workout Days within a routine
+CREATE TABLE IF NOT EXISTS routine_days (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  routine_id UUID REFERENCES routines(id) ON DELETE CASCADE NOT NULL,
+  day_name TEXT NOT NULL,
+  day_order INTEGER NOT NULL,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  UNIQUE(routine_id, day_order)
+);
+
+-- 4. Exercises within each day
+CREATE TABLE IF NOT EXISTS routine_exercises (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  routine_day_id UUID REFERENCES routine_days(id) ON DELETE CASCADE NOT NULL,
+  exercise_id UUID REFERENCES exercise_library(id) NOT NULL,
+  order_index INTEGER NOT NULL,
+  superset_group_id UUID,
+  sets INTEGER DEFAULT 3,
+  reps_min INTEGER DEFAULT 8,
+  reps_max INTEGER DEFAULT 12,
+  rest_seconds INTEGER DEFAULT 90,
+  rpe_target NUMERIC(3,1),
+  tempo TEXT,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- Enable RLS
+ALTER TABLE routines ENABLE ROW LEVEL SECURITY;
+ALTER TABLE routine_days ENABLE ROW LEVEL SECURITY;
+ALTER TABLE routine_exercises ENABLE ROW LEVEL SECURITY;
+
+-- RLS Policies
+CREATE POLICY "Users own their routines" ON routines
+  FOR ALL USING (auth.uid() = user_id);
+
+CREATE POLICY "Users access their routine days" ON routine_days
+  FOR ALL USING (routine_id IN (SELECT id FROM routines WHERE user_id = auth.uid()));
+
+CREATE POLICY "Users access their routine exercises" ON routine_exercises
+  FOR ALL USING (routine_day_id IN (
+    SELECT rd.id FROM routine_days rd
+    JOIN routines r ON rd.routine_id = r.id
+    WHERE r.user_id = auth.uid()
+  ));
+```
+
+### Seed Exercise Library
+Insert 100+ exercises. Include at minimum:
+- 8 chest exercises
+- 10 back exercises  
+- 8 shoulder exercises
+- 8 quad exercises
+- 6 hamstring exercises
+- 6 glute exercises
+- 7 bicep exercises
+- 6 tricep exercises
+- 8 core exercises
+- 3 calf exercises
+
+Each exercise needs: `name`, `muscle_target`, `movement_pattern`, `equipment`, `description`
+
+---
+
+## Phase 2: Routes & Pages
+
+Create these files:
+
+```
+app/
+  routines/
+    page.tsx              # Landing page - list all user routines
+    builder/
+      page.tsx            # Full-page routine builder
+    [id]/
+      edit/
+        page.tsx          # Edit existing routine (reuse builder logic)
+```
+
+---
+
+## Phase 3: Routines Landing Page (`/routines`)
+
+### Requirements:
+1. **Header**: Title "My Routines" + "Create Routine" button (gradient emerald-cyan)
+2. **Tabs**: "My Routines" | "Templates"
+3. **Routine Cards** (grid layout):
+   - Routine name (bold)
+   - Description (2-line truncate)
+   - Badges: exercise count, days/week, "Active" if applicable
+   - Actions: Activate, Edit, Duplicate, Delete
+4. **Empty State**: "No routines yet" with CTA button
+5. **Templates Tab**: Show 4 pre-built templates (PPL, Upper/Lower, Full Body, 5x5) with "Coming Soon" or "Use Template" button
+
+---
+
+## Phase 4: Routine Builder (`/routines/builder`)
+
+### THIS IS THE CRITICAL PAGE - Get This Right
+
+**Layout**: Full page (NOT a modal). Two columns on desktop, single column on mobile.
+
+### Section 1: Header
+- Back button → /routines
+- Title: "Build Your Routine"
+- Save button (top-right, gradient, disabled if invalid)
+
+### Section 2: Routine Info Card
+```tsx
+<Input label="Routine Name" placeholder="e.g., 12-Week Hypertrophy" required />
+<Textarea label="Description (optional)" />
+<Select label="Split Type" options={["PPL", "Upper/Lower", "Full Body", "Custom"]} />
+```
+
+### Section 3: Workout Days (CRITICAL)
+
+**Day Tabs** (horizontal scrollable):
+- Each tab shows day name + exercise count badge
+- "+ Add Day" button at end
+- Double-click tab to rename
+- Long-press for context menu (Rename, Duplicate, Delete)
+
+**Exercise List for Selected Day**:
+
+Each exercise card must have:
+```
+┌─────────────────────────────────────────────────────────┐
+│ ⋮⋮  1. Bench Press                          🔄  ⚙️  ✕ │
+│     [Chest] [Horizontal Push]                           │
+│     3 sets × 8-12 reps • 90s rest                       │
+│                                                         │
+│ (Expandable config panel when tapped):                  │
+│ ┌─────────┬─────────┬─────────┬─────────┬─────────┐    │
+│ │ Sets: 3 │ Min: 8  │ Max: 12 │Rest: 90 │ RPE: 7  │    │
+│ └─────────┴─────────┴─────────┴─────────┴─────────┘    │
+│ Notes: ________________________________________         │
+└─────────────────────────────────────────────────────────┘
+```
+
+**Must-Have Features**:
+1. **Drag-and-drop reordering** - Use @dnd-kit or react-beautiful-dnd
+2. **Superset creation** - Checkbox on each exercise, "Create Superset" button when 2+ selected
+3. **Visual superset indicator** - Colored bar connecting grouped exercises
+4. **Swap button (🔄)** - Opens substitution modal filtered to same muscle group
+5. **Remove button (✕)** - Removes exercise with confirmation
+
+**"+ Add Exercise" Button** at bottom → Opens Exercise Picker Modal
+
+### Section 4: Bottom Action Bar (sticky)
+- Cancel (outline) → back to /routines
+- Save Routine (gradient) → validate & save
+
+---
+
+## Phase 5: Exercise Picker Modal
+
+**Trigger**: "+ Add Exercise" button
+
+**Structure**:
+```
+┌──────────────────────────────────────────┐
+│ Choose Exercise                       ✕  │
+├──────────────────────────────────────────┤
+│ 🔍 Search exercises...                   │
+│ [All Muscles ▼] [All Patterns ▼] [All Equipment ▼] │
+├──────────────────────────────────────────┤
+│ Showing 87 of 104 exercises              │
+│                                          │
+│ ┌──────────────────────────────────────┐ │
+│ │ Barbell Bench Press          [Add]  │ │
+│ │ Primary chest exercise...           │ │
+│ │ [Chest] [Barbell]                   │ │
+│ └──────────────────────────────────────┘ │
+│ ┌──────────────────────────────────────┐ │
+│ │ Incline Dumbbell Press    [Added ✓] │ │
+│ │ ...                                 │ │
+│ └──────────────────────────────────────┘ │
+│ (scrollable list)                        │
+└──────────────────────────────────────────┘
+```
+
+**Behavior**:
+- Search filters by name + muscle_target
+- Dropdowns filter by muscle, pattern, equipment
+- "Added" state for exercises already in current day
+- On add: insert with defaults (3 sets, 8-12 reps, 90s rest)
+- Keep modal open for adding multiple exercises
+
+---
+
+## Phase 6: Exercise Substitution Modal
+
+**Trigger**: Swap button on exercise card
+
+**Same UI as picker, but**:
+- Pre-filtered to same `muscle_target`
+- Sections: "Best Matches" (same pattern) → "Similar Options" → "All"
+- On select: Replace exercise, preserve config (sets, reps, rest)
+
+---
+
+## Phase 7: Save Logic
+
+```typescript
+async function handleSaveRoutine() {
+  // 1. Validate
+  if (!routineName.trim()) {
+    toast.error("Please enter a routine name");
+    return;
+  }
+  if (totalExercises === 0) {
+    toast.error("Add at least one exercise");
+    return;
+  }
+
+  // 2. Save routine
+  const { data: routine } = await supabase
+    .from('routines')
+    .upsert({ id: existingId, user_id, name, description, split_type })
+    .select()
+    .single();
+
+  // 3. Delete old days (if editing)
+  if (existingId) {
+    await supabase.from('routine_days').delete().eq('routine_id', existingId);
+  }
+
+  // 4. Insert days
+  for (const day of days) {
+    const { data: savedDay } = await supabase
+      .from('routine_days')
+      .insert({ routine_id: routine.id, day_name: day.name, day_order: day.order })
+      .select()
+      .single();
+
+    // 5. Insert exercises for each day
+    const exercises = day.exercises.map((ex, idx) => ({
+      routine_day_id: savedDay.id,
+      exercise_id: ex.exercise_id,
+      order_index: idx,
+      superset_group_id: ex.superset_group_id,
+      sets: ex.sets,
+      reps_min: ex.reps_min,
+      reps_max: ex.reps_max,
+      rest_seconds: ex.rest_seconds,
+      rpe_target: ex.rpe_target,
+      notes: ex.notes
+    }));
+    
+    await supabase.from('routine_exercises').insert(exercises);
+  }
+
+  toast.success(`"${routineName}" saved successfully`);
+  router.push('/routines');
+}
+```
+
+---
+
+## Phase 8: Critical UI Fixes
+
+### Dark Mode Contrast (MANDATORY)
+
+All inputs in the builder must have:
+```tsx
+className="bg-zinc-900 border-zinc-700 text-white placeholder:text-zinc-500"
+```
+
+Apply to:
+- Routine name input
+- Description textarea
+- All number inputs (sets, reps, rest, RPE)
+- Exercise picker search
+- Select dropdowns
+
+---
+
+## Expected Outcomes
+
+When complete, users should be able to:
+
+1. ✅ Create a routine with a name and description
+2. ✅ Add multiple workout days with custom names (Push, Pull, Legs, etc.)
+3. ✅ Add exercises from a searchable/filterable library
+4. ✅ Configure each exercise (sets, reps range, rest, RPE, notes)
+5. ✅ Drag exercises to reorder them
+6. ✅ Group exercises into supersets
+7. ✅ Swap exercises for alternatives targeting same muscle
+8. ✅ Save and see routine on landing page
+9. ✅ Activate a routine to use in workouts
+10. ✅ Edit existing routines
+
+---
+
+## Do NOT Do These Things
+
+- ❌ Don't use a small modal for the builder - use a full page
+- ❌ Don't skip the day tabs structure - routines NEED multiple named days
+- ❌ Don't forget drag-and-drop - up/down arrows alone are not enough
+- ❌ Don't ignore superset grouping - it's a top-requested feature
+- ❌ Don't use dark text on dark backgrounds - fix contrast everywhere
+- ❌ Don't skip the exercise library seed - need 100+ real exercises
+
+---
+
+## Reference Document
+
+See the full JSON PRD at: `workout_routine_builder_prd.json`
+
+This contains complete database schemas, component structures, state management patterns, and exercise library seed data.

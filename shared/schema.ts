@@ -170,6 +170,46 @@ export const userFavoriteExercises = pgTable("user_favorite_exercises", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Routines - main table for user workout programs
+export const routines = pgTable("routines", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  splitType: text("split_type").default("custom"),
+  trainingDaysPerWeek: integer("training_days_per_week").default(3),
+  isActive: boolean("is_active").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Routine days - workout days within a routine
+export const routineDays = pgTable("routine_days", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  routineId: varchar("routine_id").references(() => routines.id, { onDelete: "cascade" }).notNull(),
+  dayName: text("day_name").notNull(),
+  dayOrder: integer("day_order").notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Routine exercises - exercises within each day
+export const routineExercises = pgTable("routine_exercises", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  routineDayId: varchar("routine_day_id").references(() => routineDays.id, { onDelete: "cascade" }).notNull(),
+  exerciseId: varchar("exercise_id").references(() => exerciseLibrary.id).notNull(),
+  orderIndex: integer("order_index").notNull(),
+  supersetGroupId: varchar("superset_group_id"),
+  sets: integer("sets").default(3),
+  repsMin: integer("reps_min").default(8),
+  repsMax: integer("reps_max").default(12),
+  restSeconds: integer("rest_seconds").default(90),
+  rpeTarget: numeric("rpe_target"),
+  tempo: text("tempo"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Generated routines - multi-day workout programs built by Pat from favorites
 export const generatedRoutines = pgTable("generated_routines", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -203,6 +243,22 @@ export const usersRelations = relations(users, ({ many }) => ({
   voiceInteractions: many(voiceInteractions),
   favoriteExercises: many(userFavoriteExercises),
   generatedRoutines: many(generatedRoutines),
+  routines: many(routines),
+}));
+
+export const routinesRelations = relations(routines, ({ one, many }) => ({
+  user: one(users, { fields: [routines.userId], references: [users.id] }),
+  days: many(routineDays),
+}));
+
+export const routineDaysRelations = relations(routineDays, ({ one, many }) => ({
+  routine: one(routines, { fields: [routineDays.routineId], references: [routines.id] }),
+  exercises: many(routineExercises),
+}));
+
+export const routineExercisesRelations = relations(routineExercises, ({ one }) => ({
+  routineDay: one(routineDays, { fields: [routineExercises.routineDayId], references: [routineDays.id] }),
+  exercise: one(exerciseLibrary, { fields: [routineExercises.exerciseId], references: [exerciseLibrary.id] }),
 }));
 
 export const userFavoriteExercisesRelations = relations(userFavoriteExercises, ({ one }) => ({
@@ -301,3 +357,15 @@ export type UserFavoriteExercise = typeof userFavoriteExercises.$inferSelect;
 export const insertGeneratedRoutineSchema = createInsertSchema(generatedRoutines).omit({ id: true, createdAt: true });
 export type InsertGeneratedRoutine = z.infer<typeof insertGeneratedRoutineSchema>;
 export type GeneratedRoutine = typeof generatedRoutines.$inferSelect;
+
+export const insertRoutineSchema = createInsertSchema(routines).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertRoutine = z.infer<typeof insertRoutineSchema>;
+export type Routine = typeof routines.$inferSelect;
+
+export const insertRoutineDaySchema = createInsertSchema(routineDays).omit({ id: true, createdAt: true });
+export type InsertRoutineDay = z.infer<typeof insertRoutineDaySchema>;
+export type RoutineDay = typeof routineDays.$inferSelect;
+
+export const insertRoutineExerciseSchema = createInsertSchema(routineExercises).omit({ id: true, createdAt: true });
+export type InsertRoutineExercise = z.infer<typeof insertRoutineExerciseSchema>;
+export type RoutineExercise = typeof routineExercises.$inferSelect;

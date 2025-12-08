@@ -126,6 +126,59 @@ export default function ProgramsScreen() {
 
         <View style={styles.section}>
           <ThemedText type="h4" style={styles.sectionTitle}>
+            Templates
+          </ThemedText>
+          <ThemedText type="small" style={styles.sectionSubtitle}>
+            Start with a proven program structure
+          </ThemedText>
+          <View style={styles.templateGrid}>
+            <Card elevation={1} style={styles.templateCard}>
+              <View style={styles.templateContent}>
+                <View style={[styles.templateIcon, { backgroundColor: "#5B21B6" + "20" }]}>
+                  <ThemedText type="h4" style={{ color: "#5B21B6" }}>PPL</ThemedText>
+                </View>
+                <ThemedText type="body">Push Pull Legs</ThemedText>
+                <ThemedText type="small" style={styles.templateMeta}>6 days/week</ThemedText>
+                <View style={styles.templateBadge}>
+                  <ThemedText type="small" style={styles.templateBadgeText}>Popular</ThemedText>
+                </View>
+              </View>
+            </Card>
+            <Card elevation={1} style={styles.templateCard}>
+              <View style={styles.templateContent}>
+                <View style={[styles.templateIcon, { backgroundColor: "#059669" + "20" }]}>
+                  <ThemedText type="h4" style={{ color: "#059669" }}>U/L</ThemedText>
+                </View>
+                <ThemedText type="body">Upper Lower</ThemedText>
+                <ThemedText type="small" style={styles.templateMeta}>4 days/week</ThemedText>
+              </View>
+            </Card>
+            <Card elevation={1} style={styles.templateCard}>
+              <View style={styles.templateContent}>
+                <View style={[styles.templateIcon, { backgroundColor: "#DC2626" + "20" }]}>
+                  <ThemedText type="h4" style={{ color: "#DC2626" }}>FB</ThemedText>
+                </View>
+                <ThemedText type="body">Full Body</ThemedText>
+                <ThemedText type="small" style={styles.templateMeta}>3 days/week</ThemedText>
+              </View>
+            </Card>
+            <Card elevation={1} style={styles.templateCard}>
+              <View style={styles.templateContent}>
+                <View style={[styles.templateIcon, { backgroundColor: "#2563EB" + "20" }]}>
+                  <ThemedText type="h4" style={{ color: "#2563EB" }}>5x5</ThemedText>
+                </View>
+                <ThemedText type="body">Strength 5x5</ThemedText>
+                <ThemedText type="small" style={styles.templateMeta}>3 days/week</ThemedText>
+                <View style={styles.templateBadge}>
+                  <ThemedText type="small" style={styles.templateBadgeText}>Beginner</ThemedText>
+                </View>
+              </View>
+            </Card>
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <ThemedText type="h4" style={styles.sectionTitle}>
             My Programs
           </ThemedText>
           <Card elevation={1} style={styles.emptyCard}>
@@ -219,5 +272,45 @@ const styles = StyleSheet.create({
   emptySubtext: {
     marginTop: Spacing.xs,
     opacity: 0.5,
+  },
+  sectionSubtitle: {
+    opacity: 0.6,
+    marginBottom: Spacing.md,
+  },
+  templateGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+  },
+  templateCard: {
+    width: "48%" as any,
+    marginBottom: Spacing.sm,
+  },
+  templateContent: {
+    alignItems: "center",
+    paddingVertical: Spacing.sm,
+  },
+  templateIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: BorderRadius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: Spacing.sm,
+  },
+  templateMeta: {
+    opacity: 0.5,
+    marginTop: Spacing.xs,
+  },
+  templateBadge: {
+    marginTop: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.dark.primary + "20",
+  },
+  templateBadgeText: {
+    color: Colors.dark.primary,
+    fontSize: 10,
   },
 });

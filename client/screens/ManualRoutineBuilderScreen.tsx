@@ -47,14 +47,28 @@ interface RoutineExercise {
   exerciseName: string;
   muscleTarget: string;
   sets: number;
-  reps: string;
+  repsMin: number;
+  repsMax: number;
   restSeconds: number;
+  rpeTarget: number | null;
   notes: string;
+  supersetGroupId: string | null;
+  isSelected: boolean;
 }
 
 const DEFAULT_SETS = 3;
-const DEFAULT_REPS = "8-12";
+const DEFAULT_REPS_MIN = 8;
+const DEFAULT_REPS_MAX = 12;
 const DEFAULT_REST = 90;
+const DEFAULT_RPE = 7;
+
+const SUPERSET_COLORS = [
+  Colors.dark.primary,
+  "#FF6B6B",
+  "#4ECDC4",
+  "#FFE66D",
+  "#95E1D3",
+];
 
 export default function ManualRoutineBuilderScreen() {
   const insets = useSafeAreaInsets();
@@ -102,8 +116,11 @@ export default function ManualRoutineBuilderScreen() {
               dayIndex,
               exerciseId: ex.exerciseId,
               sets: ex.sets,
-              reps: ex.reps,
+              repsMin: ex.repsMin,
+              repsMax: ex.repsMax,
               restSeconds: ex.restSeconds,
+              rpeTarget: ex.rpeTarget,
+              supersetGroupId: ex.supersetGroupId,
               notes: ex.notes,
               order: exIndex,
             }))
@@ -149,9 +166,13 @@ export default function ManualRoutineBuilderScreen() {
       exerciseName: exercise.name,
       muscleTarget: exercise.muscleTarget,
       sets: DEFAULT_SETS,
-      reps: DEFAULT_REPS,
+      repsMin: DEFAULT_REPS_MIN,
+      repsMax: DEFAULT_REPS_MAX,
       restSeconds: DEFAULT_REST,
+      rpeTarget: null,
       notes: "",
+      supersetGroupId: null,
+      isSelected: false,
     };
 
     if (substitutionMode && exerciseToReplace) {
@@ -222,6 +243,52 @@ export default function ManualRoutineBuilderScreen() {
     [days, selectedDayIndex]
   );
 
+  const toggleExerciseSelection = (exerciseId: string) => {
+    setDays(prevDays => {
+      const newDays = prevDays.map((day, i) => {
+        if (i !== selectedDayIndex) return day;
+        return {
+          ...day,
+          exercises: day.exercises.map((ex) =>
+            ex.id === exerciseId ? { ...ex, isSelected: !ex.isSelected } : ex
+          ),
+        };
+      });
+      return newDays;
+    });
+  };
+
+  const currentDay = days[selectedDayIndex];
+  const selectedExercises = currentDay?.exercises.filter((e) => e.isSelected) || [];
+
+  const createSuperset = () => {
+    if (selectedExercises.length < 2) return;
+    const supersetId = `superset-${Date.now()}`;
+    const newDays = [...days];
+    newDays[selectedDayIndex].exercises = newDays[selectedDayIndex].exercises.map((e) => ({
+      ...e,
+      supersetGroupId: e.isSelected ? supersetId : e.supersetGroupId,
+      isSelected: false,
+    }));
+    setDays(newDays);
+  };
+
+  const removeSupersetGroup = (supersetGroupId: string) => {
+    const newDays = [...days];
+    newDays[selectedDayIndex].exercises = newDays[selectedDayIndex].exercises.map((e) => ({
+      ...e,
+      supersetGroupId: e.supersetGroupId === supersetGroupId ? null : e.supersetGroupId,
+    }));
+    setDays(newDays);
+  };
+
+  const getSupersetColor = (supersetGroupId: string | null): string | undefined => {
+    if (!supersetGroupId) return undefined;
+    const supersetIds = [...new Set(currentDay?.exercises.map((e) => e.supersetGroupId).filter(Boolean))];
+    const index = supersetIds.indexOf(supersetGroupId);
+    return SUPERSET_COLORS[index % SUPERSET_COLORS.length];
+  };
+
   const handleSave = () => {
     if (!routineName.trim()) return;
     saveRoutineMutation.mutate({
@@ -230,8 +297,6 @@ export default function ManualRoutineBuilderScreen() {
       days,
     });
   };
-
-  const currentDay = days[selectedDayIndex];
 
   const getSimilarExercises = (muscleTarget: string) => {
     return exercises.filter((e) => e.muscleTarget === muscleTarget);
@@ -386,6 +451,14 @@ export default function ManualRoutineBuilderScreen() {
               </Card>
             ) : (
               <View style={styles.exercisesList}>
+                {selectedExercises.length >= 2 ? (
+                  <Pressable onPress={createSuperset} style={styles.createSupersetButton}>
+                    <Feather name="layers" size={16} color={Colors.dark.primary} />
+                    <ThemedText type="small" style={{ color: Colors.dark.primary }}>
+                      Create Superset ({selectedExercises.length} selected)
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
                 {currentDay?.exercises.map((exercise, index) => (
                   <DraggableExerciseCard
                     key={exercise.id}
@@ -395,7 +468,9 @@ export default function ManualRoutineBuilderScreen() {
                     onRemove={() => removeExercise(exercise.id)}
                     onSubstitute={() => startSubstitution(exercise)}
                     onMove={moveExercise}
+                    onToggleSelect={() => toggleExerciseSelection(exercise.id)}
                     totalCount={currentDay.exercises.length}
+                    supersetColor={getSupersetColor(exercise.supersetGroupId)}
                   />
                 ))}
                 <Pressable
@@ -452,7 +527,9 @@ interface DraggableExerciseCardProps {
   onRemove: () => void;
   onSubstitute: () => void;
   onMove: (from: number, to: number) => void;
+  onToggleSelect: () => void;
   totalCount: number;
+  supersetColor?: string;
 }
 
 function DraggableExerciseCard({
@@ -462,13 +539,36 @@ function DraggableExerciseCard({
   onRemove,
   onSubstitute,
   onMove,
+  onToggleSelect,
   totalCount,
+  supersetColor,
 }: DraggableExerciseCardProps) {
   const { theme } = useTheme();
 
   return (
-    <Pressable onPress={onPress} style={styles.exerciseCard}>
+    <View style={styles.exerciseCard}>
+      {supersetColor ? (
+        <View style={[styles.supersetIndicator, { backgroundColor: supersetColor }]} />
+      ) : null}
       <View style={styles.exerciseCardContent}>
+        <Pressable
+          onPress={onToggleSelect}
+          style={styles.checkboxContainer}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: exercise.isSelected }}
+          testID={`exercise-checkbox-${index}`}
+        >
+          <View
+            style={[
+              styles.checkboxButton,
+              exercise.isSelected && styles.checkboxButtonSelected,
+            ]}
+          >
+            {exercise.isSelected ? (
+              <Feather name="check" size={16} color={Colors.dark.primary} />
+            ) : null}
+          </View>
+        </Pressable>
         <View style={styles.exerciseOrderButtons}>
           <Pressable
             onPress={() => index > 0 && onMove(index, index - 1)}
@@ -497,19 +597,19 @@ function DraggableExerciseCard({
           </Pressable>
         </View>
 
-        <View style={styles.exerciseInfo}>
+        <Pressable onPress={onPress} style={styles.exerciseInfo}>
           <ThemedText type="body" numberOfLines={1}>
             {exercise.exerciseName}
           </ThemedText>
           <ThemedText type="small" style={styles.exerciseMeta}>
-            {exercise.sets} sets x {exercise.reps} reps | {exercise.restSeconds}s rest
+            {exercise.sets} sets x {exercise.repsMin}-{exercise.repsMax} reps | {exercise.restSeconds}s rest{exercise.rpeTarget ? ` | RPE ${exercise.rpeTarget}` : ""}
           </ThemedText>
           {exercise.notes ? (
             <ThemedText type="small" style={styles.exerciseNotes} numberOfLines={1}>
               {exercise.notes}
             </ThemedText>
           ) : null}
-        </View>
+        </Pressable>
 
         <View style={styles.exerciseActions}>
           <Pressable onPress={onSubstitute} style={styles.actionButton} hitSlop={8}>
@@ -520,7 +620,7 @@ function DraggableExerciseCard({
           </Pressable>
         </View>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -721,44 +821,105 @@ function ExerciseConfigModal({
 
             <View style={styles.configField}>
               <ThemedText type="small" style={styles.configLabel}>
-                Reps
+                Rep Range
               </ThemedText>
-              <TextInput
-                value={exercise.reps}
-                onChangeText={(text) => onUpdate({ reps: text })}
-                placeholder="e.g., 8-12"
-                placeholderTextColor={theme.textSecondary}
-                style={[styles.configTextInput, { color: theme.text, borderColor: theme.divider }]}
-              />
+              <View style={styles.repRangeRow}>
+                <View style={styles.numberInput}>
+                  <Pressable
+                    onPress={() => onUpdate({ repsMin: Math.max(1, exercise.repsMin - 1) })}
+                    style={styles.numberButton}
+                  >
+                    <Feather name="minus" size={14} color={theme.text} />
+                  </Pressable>
+                  <ThemedText type="body" style={styles.numberValue}>
+                    {exercise.repsMin}
+                  </ThemedText>
+                  <Pressable
+                    onPress={() => onUpdate({ repsMin: Math.min(exercise.repsMax, exercise.repsMin + 1) })}
+                    style={styles.numberButton}
+                  >
+                    <Feather name="plus" size={14} color={theme.text} />
+                  </Pressable>
+                </View>
+                <ThemedText type="body">-</ThemedText>
+                <View style={styles.numberInput}>
+                  <Pressable
+                    onPress={() => onUpdate({ repsMax: Math.max(exercise.repsMin, exercise.repsMax - 1) })}
+                    style={styles.numberButton}
+                  >
+                    <Feather name="minus" size={14} color={theme.text} />
+                  </Pressable>
+                  <ThemedText type="body" style={styles.numberValue}>
+                    {exercise.repsMax}
+                  </ThemedText>
+                  <Pressable
+                    onPress={() => onUpdate({ repsMax: exercise.repsMax + 1 })}
+                    style={styles.numberButton}
+                  >
+                    <Feather name="plus" size={14} color={theme.text} />
+                  </Pressable>
+                </View>
+              </View>
             </View>
           </View>
 
-          <View style={styles.configField}>
-            <ThemedText type="small" style={styles.configLabel}>
-              Rest (seconds)
-            </ThemedText>
-            <View style={styles.restOptions}>
-              {[60, 90, 120, 180].map((seconds) => (
-                <Pressable
-                  key={seconds}
-                  onPress={() => onUpdate({ restSeconds: seconds })}
-                  style={[
-                    styles.restOption,
-                    exercise.restSeconds === seconds && styles.restOptionActive,
-                  ]}
-                >
-                  <ThemedText
-                    type="small"
-                    style={
-                      exercise.restSeconds === seconds
-                        ? { color: Colors.dark.primary }
-                        : undefined
-                    }
+          <View style={styles.configRow}>
+            <View style={styles.configField}>
+              <ThemedText type="small" style={styles.configLabel}>
+                Rest (seconds)
+              </ThemedText>
+              <View style={styles.restOptions}>
+                {[60, 90, 120, 180].map((seconds) => (
+                  <Pressable
+                    key={seconds}
+                    onPress={() => onUpdate({ restSeconds: seconds })}
+                    style={[
+                      styles.restOption,
+                      exercise.restSeconds === seconds && styles.restOptionActive,
+                    ]}
                   >
-                    {seconds}s
-                  </ThemedText>
-                </Pressable>
-              ))}
+                    <ThemedText
+                      type="small"
+                      style={
+                        exercise.restSeconds === seconds
+                          ? { color: Colors.dark.primary }
+                          : undefined
+                      }
+                    >
+                      {seconds}s
+                    </ThemedText>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.configField}>
+              <ThemedText type="small" style={styles.configLabel}>
+                RPE Target
+              </ThemedText>
+              <View style={styles.rpeOptions}>
+                {[6, 7, 8, 9, 10].map((rpe) => (
+                  <Pressable
+                    key={rpe}
+                    onPress={() => onUpdate({ rpeTarget: exercise.rpeTarget === rpe ? null : rpe })}
+                    style={[
+                      styles.rpeOption,
+                      exercise.rpeTarget === rpe && styles.rpeOptionActive,
+                    ]}
+                  >
+                    <ThemedText
+                      type="small"
+                      style={
+                        exercise.rpeTarget === rpe
+                          ? { color: Colors.dark.primary }
+                          : undefined
+                      }
+                    >
+                      {rpe}
+                    </ThemedText>
+                  </Pressable>
+                ))}
+              </View>
             </View>
           </View>
 
@@ -1101,5 +1262,65 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.dark.primary + "20",
     borderWidth: 1,
     borderColor: Colors.dark.primary,
+  },
+  repRangeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  rpeOptions: {
+    flexDirection: "row",
+    gap: Spacing.xs,
+  },
+  rpeOption: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    minWidth: 40,
+    alignItems: "center",
+  },
+  rpeOptionActive: {
+    backgroundColor: Colors.dark.primary + "20",
+    borderWidth: 1,
+    borderColor: Colors.dark.primary,
+  },
+  supersetIndicator: {
+    position: "absolute",
+    left: 0,
+    top: 4,
+    bottom: 4,
+    width: 4,
+    borderRadius: 2,
+  },
+  checkboxContainer: {
+    padding: Spacing.sm,
+    marginRight: Spacing.xs,
+  },
+  checkboxButton: {
+    width: 28,
+    height: 28,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 2,
+    borderColor: Colors.dark.divider,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxButtonSelected: {
+    borderColor: Colors.dark.primary,
+    backgroundColor: Colors.dark.primary + "20",
+  },
+  createSupersetButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.dark.primary + "15",
+    borderRadius: BorderRadius.sm,
+    marginBottom: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.dark.primary + "40",
   },
 });
