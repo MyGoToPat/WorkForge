@@ -30,15 +30,30 @@ import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
+import { ExercisePickerSheet } from "@/components/ExercisePickerSheet";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { Spacing, Colors, BorderRadius, Typography } from "@/constants/theme";
 import type { Exercise } from "@shared/schema";
 
+type ScheduledDayType = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday" | null;
+
+const WEEKDAYS: { value: ScheduledDayType; label: string; short: string }[] = [
+  { value: null, label: "Flexible", short: "Flex" },
+  { value: "monday", label: "Monday", short: "Mon" },
+  { value: "tuesday", label: "Tuesday", short: "Tue" },
+  { value: "wednesday", label: "Wednesday", short: "Wed" },
+  { value: "thursday", label: "Thursday", short: "Thu" },
+  { value: "friday", label: "Friday", short: "Fri" },
+  { value: "saturday", label: "Saturday", short: "Sat" },
+  { value: "sunday", label: "Sunday", short: "Sun" },
+];
+
 interface WorkoutDay {
   id: string;
   name: string;
+  scheduledDay?: ScheduledDayType;
   exercises: RoutineExercise[];
 }
 
@@ -246,8 +261,6 @@ export default function ManualRoutineBuilderScreen() {
     }
   }, [templateType, exercises, templateApplied, applyTemplate]);
 
-  const favoriteExerciseIds = new Set(favorites.map((f) => f.exerciseId));
-
   const saveRoutineMutation = useMutation({
     mutationFn: async (data: { name: string; notes: string; days: WorkoutDay[] }) => {
       const url = new URL("/api/routines", getApiUrl());
@@ -304,6 +317,15 @@ export default function ManualRoutineBuilderScreen() {
   const updateDayName = (index: number, name: string) => {
     const newDays = [...days];
     newDays[index] = { ...newDays[index], name };
+    setDays(newDays);
+  };
+
+  const cycleScheduledDay = (index: number) => {
+    const newDays = [...days];
+    const currentDay = newDays[index].scheduledDay;
+    const currentIdx = WEEKDAYS.findIndex(w => w.value === currentDay);
+    const nextIdx = currentIdx === -1 ? 1 : (currentIdx + 1) % WEEKDAYS.length;
+    newDays[index] = { ...newDays[index], scheduledDay: WEEKDAYS[nextIdx].value };
     setDays(newDays);
   };
 
@@ -446,10 +468,6 @@ export default function ManualRoutineBuilderScreen() {
     });
   };
 
-  const getSimilarExercises = (muscleTarget: string) => {
-    return exercises.filter((e) => e.muscleTarget === muscleTarget);
-  };
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemedView style={styles.container}>
@@ -559,15 +577,47 @@ export default function ManualRoutineBuilderScreen() {
                       ]}
                       selectTextOnFocus
                     />
-                    <ThemedText 
-                      type="small" 
-                      style={[
-                        styles.dayTabCount,
-                        { color: selectedDayIndex === index ? Colors.dark.primary : theme.textSecondary }
-                      ]}
-                    >
-                      {day.exercises.length} {day.exercises.length === 1 ? 'exercise' : 'exercises'}
-                    </ThemedText>
+                    <View style={styles.dayTabMeta}>
+                      <ThemedText 
+                        type="small" 
+                        style={[
+                          styles.dayTabCount,
+                          { color: selectedDayIndex === index ? Colors.dark.primary : theme.textSecondary }
+                        ]}
+                      >
+                        {day.exercises.length} {day.exercises.length === 1 ? 'exercise' : 'exercises'}
+                      </ThemedText>
+                      <Pressable 
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          cycleScheduledDay(index);
+                        }}
+                        hitSlop={4}
+                        style={[
+                          styles.scheduledDayChip,
+                          { 
+                            backgroundColor: day.scheduledDay 
+                              ? Colors.dark.primary + '20' 
+                              : theme.cardBackground,
+                            borderColor: day.scheduledDay 
+                              ? Colors.dark.primary 
+                              : theme.divider,
+                          }
+                        ]}
+                      >
+                        <ThemedText 
+                          type="small" 
+                          style={{ 
+                            color: day.scheduledDay 
+                              ? Colors.dark.primary 
+                              : theme.textSecondary,
+                            fontSize: 10,
+                          }}
+                        >
+                          {WEEKDAYS.find(w => w.value === day.scheduledDay)?.short || 'Flex'}
+                        </ThemedText>
+                      </Pressable>
+                    </View>
                   </View>
                   {days.length > 1 ? (
                     <Pressable
@@ -646,24 +696,23 @@ export default function ManualRoutineBuilderScreen() {
           </View>
         </ScrollView>
 
-        <ExercisePickerModal
+        <ExercisePickerSheet
           visible={exercisePickerVisible}
           onClose={() => {
             setExercisePickerVisible(false);
             setSubstitutionMode(false);
             setExerciseToReplace(null);
           }}
-          exercises={
-            substitutionMode && exerciseToReplace
-              ? getSimilarExercises(exerciseToReplace.muscleTarget)
-              : exercises
-          }
-          favoriteIds={favoriteExerciseIds}
           onSelect={addExerciseToDay}
           title={substitutionMode ? "Substitute Exercise" : "Add Exercise"}
           subtitle={
             substitutionMode && exerciseToReplace
               ? `Showing ${exerciseToReplace.muscleTarget} exercises`
+              : undefined
+          }
+          filterMuscle={
+            substitutionMode && exerciseToReplace
+              ? exerciseToReplace.muscleTarget
               : undefined
           }
         />
@@ -780,136 +829,6 @@ function DraggableExerciseCard({
         </View>
       </View>
     </View>
-  );
-}
-
-interface ExercisePickerModalProps {
-  visible: boolean;
-  onClose: () => void;
-  exercises: Exercise[];
-  favoriteIds: Set<string>;
-  onSelect: (exercise: Exercise) => void;
-  title: string;
-  subtitle?: string;
-}
-
-function ExercisePickerModal({
-  visible,
-  onClose,
-  exercises,
-  favoriteIds,
-  onSelect,
-  title,
-  subtitle,
-}: ExercisePickerModalProps) {
-  const insets = useSafeAreaInsets();
-  const { theme } = useTheme();
-  const [search, setSearch] = useState("");
-  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-
-  const filteredExercises = exercises.filter((ex) => {
-    const matchesSearch =
-      search === "" ||
-      ex.name.toLowerCase().includes(search.toLowerCase()) ||
-      ex.muscleTarget.toLowerCase().includes(search.toLowerCase());
-    const matchesFavorites = !showFavoritesOnly || favoriteIds.has(ex.id);
-    return matchesSearch && matchesFavorites;
-  });
-
-  const groupedExercises = filteredExercises.reduce(
-    (acc, ex) => {
-      if (!acc[ex.muscleTarget]) {
-        acc[ex.muscleTarget] = [];
-      }
-      acc[ex.muscleTarget].push(ex);
-      return acc;
-    },
-    {} as Record<string, Exercise[]>
-  );
-
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <ThemedView style={[styles.modalContainer, { paddingTop: insets.top }]}>
-        <View style={styles.modalHeader}>
-          <View>
-            <ThemedText type="h3">{title}</ThemedText>
-            {subtitle ? (
-              <ThemedText type="small" style={styles.modalSubtitle}>
-                {subtitle}
-              </ThemedText>
-            ) : null}
-          </View>
-          <Pressable onPress={onClose}>
-            <Feather name="x" size={24} color={theme.text} />
-          </Pressable>
-        </View>
-
-        <View style={styles.searchContainer}>
-          <Feather name="search" size={18} color={theme.textSecondary} />
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search exercises..."
-            placeholderTextColor={theme.textSecondary}
-            style={[styles.searchInput, { color: theme.text }]}
-          />
-        </View>
-
-        <View style={styles.filterRow}>
-          <Pressable
-            onPress={() => setShowFavoritesOnly(!showFavoritesOnly)}
-            style={[styles.filterButton, showFavoritesOnly && styles.filterButtonActive]}
-          >
-            <Feather
-              name="heart"
-              size={14}
-              color={showFavoritesOnly ? Colors.dark.primary : theme.textSecondary}
-            />
-            <ThemedText
-              type="small"
-              style={showFavoritesOnly ? { color: Colors.dark.primary } : undefined}
-            >
-              Favorites ({favoriteIds.size})
-            </ThemedText>
-          </Pressable>
-        </View>
-
-        <ScrollView
-          style={styles.exerciseList}
-          contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xl }}
-        >
-          {Object.entries(groupedExercises).map(([muscle, exs]) => (
-            <View key={muscle} style={styles.muscleGroup}>
-              <ThemedText type="small" style={styles.muscleGroupTitle}>
-                {muscle.toUpperCase()}
-              </ThemedText>
-              {exs.map((ex) => (
-                <Pressable
-                  key={ex.id}
-                  onPress={() => onSelect(ex)}
-                  style={styles.exercisePickerItem}
-                >
-                  <View style={styles.exercisePickerInfo}>
-                    <ThemedText type="body">{ex.name}</ThemedText>
-                    <ThemedText type="small" style={{ opacity: 0.7 }}>
-                      {ex.equipment}
-                    </ThemedText>
-                  </View>
-                  {favoriteIds.has(ex.id) ? (
-                    <Feather name="heart" size={16} color={Colors.dark.primary} />
-                  ) : null}
-                </Pressable>
-              ))}
-            </View>
-          ))}
-        </ScrollView>
-      </ThemedView>
-    </Modal>
   );
 }
 
@@ -1199,6 +1118,17 @@ const styles = StyleSheet.create({
   dayTabCount: {
     fontSize: 10,
     opacity: 0.7,
+  },
+  dayTabMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  scheduledDayChip: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
   },
   dayTabText: {
     fontSize: Typography.small.fontSize,

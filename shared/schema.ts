@@ -189,6 +189,7 @@ export const routineDays = pgTable("routine_days", {
   routineId: varchar("routine_id").references(() => routines.id, { onDelete: "cascade" }).notNull(),
   dayName: text("day_name").notNull(),
   dayOrder: integer("day_order").notNull(),
+  scheduledDay: text("scheduled_day").$type<"monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday" | null>(),
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow(),
 });

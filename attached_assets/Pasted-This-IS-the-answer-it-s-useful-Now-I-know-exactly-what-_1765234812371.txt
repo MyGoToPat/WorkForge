@@ -1,0 +1,71 @@
+This IS the answer - it's useful! Now I know exactly what's wrong:
+
+## Architecture Analysis Summary
+
+| Feature | Status | Problem |
+|---------|--------|---------|
+| Rename workout days | ✅ YES | - |
+| Day-of-week scheduling | ❌ NO | Missing entirely |
+| Same Library component | ❌ NO | Inline picker at lines 786-913 |
+| Videos in picker | ❌ NO | Inline picker doesn't have them |
+| Favorites in picker | ✅ YES | - |
+| Drag-and-drop | ✅ YES | - |
+| Superset grouping | ✅ YES | - |
+| Exercise config | ✅ YES | - |
+| Templates pre-fill | ✅ YES | - |
+
+**Root Cause:** `ManualRoutineBuilderScreen.tsx` has a duplicate `ExercisePickerModal` (lines 786-913) instead of using `LibraryScreen`.
+
+---
+
+## Give Replit These Instructions:
+
+```
+CRITICAL FIX - Replace Duplicate Exercise Picker with Library Component
+
+**Problem:** ManualRoutineBuilderScreen.tsx has an inline ExercisePickerModal (lines 786-913) that duplicates LibraryScreen but lacks videos.
+
+**Fix Required:**
+
+1. DELETE the inline ExercisePickerModal component (lines 786-913) from ManualRoutineBuilderScreen.tsx
+
+2. CREATE a new reusable component: `client/components/ExercisePickerSheet.tsx`
+   - This should render LibraryScreen in "picker mode"
+   - Pass a prop like `mode="picker"` or `onSelectExercise={callback}`
+   - When in picker mode, tapping an exercise calls the callback instead of navigating to detail
+
+3. UPDATE LibraryScreen.tsx to accept optional props:
+   ```tsx
+   interface LibraryScreenProps {
+     mode?: 'browse' | 'picker';
+     onSelectExercise?: (exercise: Exercise) => void;
+   }
+   ```
+   - When mode='picker', show "Add" button on each exercise instead of navigate arrow
+   - When mode='picker', hide the bottom tab bar
+
+4. UPDATE ManualRoutineBuilderScreen.tsx:
+   - Import the new ExercisePickerSheet
+   - When user taps "Add Exercise", open ExercisePickerSheet as a modal/bottom sheet
+   - On exercise selection, add to current day's exercises with default config
+
+5. ADD day-of-week scheduling to routine_days:
+   - Add `scheduled_day` field (nullable text: 'monday', 'tuesday', etc.)
+   - In the day tab UI, add a small dropdown or button to assign a day
+   - Make it OPTIONAL - default to null (flexible scheduling)
+
+**Files to modify:**
+- client/screens/ManualRoutineBuilderScreen.tsx (delete lines 786-913, import new picker)
+- client/screens/LibraryScreen.tsx (add mode prop)
+- client/components/ExercisePickerSheet.tsx (create new)
+- shared/schema.ts (add scheduled_day to routine_days if missing)
+
+**Verification:**
+- "Add Exercise" should open a picker that looks identical to Library tab
+- Picker should show video play buttons
+- Picker should show favorites
+- Picker should have all filter chips (Chest, Back, etc.)
+- Day tabs should have optional day-of-week selector
+```
+
+Want me to also create a visual mockup of what the fixed UI should look like?

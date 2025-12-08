@@ -27,6 +27,14 @@ import { useAuth } from "@/hooks/useAuth";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import type { Exercise, ExerciseVideoLink } from "@shared/schema";
 
+export interface LibraryScreenProps {
+  mode?: 'browse' | 'picker';
+  onSelectExercise?: (exercise: Exercise) => void;
+  filterMuscle?: string;
+  title?: string;
+  subtitle?: string;
+}
+
 const MUSCLE_FILTERS = [
   "All",
   "Chest",
@@ -47,14 +55,20 @@ const EQUIPMENT_FILTERS = [
   "Kettlebell",
 ];
 
-export default function LibraryScreen() {
+export default function LibraryScreen({
+  mode = 'browse',
+  onSelectExercise,
+  filterMuscle,
+  title,
+  subtitle,
+}: LibraryScreenProps = {}) {
   const insets = useSafeAreaInsets();
-  const tabBarHeight = useBottomTabBarHeight();
+  const tabBarHeight = mode === 'browse' ? useBottomTabBarHeight() : 0;
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedMuscle, setSelectedMuscle] = useState("All");
+  const [selectedMuscle, setSelectedMuscle] = useState(filterMuscle || "All");
   const [selectedEquipment, setSelectedEquipment] = useState("All");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [videoModalVisible, setVideoModalVisible] = useState(false);
@@ -65,6 +79,8 @@ export default function LibraryScreen() {
     title: string;
     platform: "youtube" | "tiktok" | "vimeo" | "other";
   } | null>(null);
+  
+  const isPickerMode = mode === 'picker';
 
   const { data: exercisesData, isLoading } = useQuery<Exercise[]>({
     queryKey: ["/api/exercises"],
@@ -195,7 +211,11 @@ export default function LibraryScreen() {
   }, [exercises, searchQuery, selectedMuscle, selectedEquipment, showFavoritesOnly, favoriteIds]);
 
   const handleExercisePress = (exercise: Exercise) => {
-    navigation.navigate("ExerciseDetail", { exerciseId: exercise.id });
+    if (isPickerMode && onSelectExercise) {
+      onSelectExercise(exercise);
+    } else {
+      navigation.navigate("ExerciseDetail", { exerciseId: exercise.id });
+    }
   };
 
   const getMuscleIcon = (muscle: string) => {
@@ -291,12 +311,22 @@ export default function LibraryScreen() {
                 />
               )}
             </Pressable>
-            <Feather
-              name="chevron-right"
-              size={20}
-              color={Colors.dark.textSecondary}
-              style={styles.chevron}
-            />
+            {isPickerMode ? (
+              <Pressable
+                onPress={() => handleExercisePress(item)}
+                style={styles.addButton}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Feather name="plus-circle" size={24} color={Colors.dark.success} />
+              </Pressable>
+            ) : (
+              <Feather
+                name="chevron-right"
+                size={20}
+                color={Colors.dark.textSecondary}
+                style={styles.chevron}
+              />
+            )}
           </View>
         </Card>
       </Animated.View>
@@ -311,9 +341,16 @@ export default function LibraryScreen() {
           { paddingTop: insets.top + Spacing.lg },
         ]}
       >
-        <ThemedText type="h2" style={styles.screenTitle}>
-          Exercise Library
-        </ThemedText>
+        <View style={styles.titleRow}>
+          <ThemedText type="h2" style={styles.screenTitle}>
+            {title || "Exercise Library"}
+          </ThemedText>
+          {subtitle ? (
+            <ThemedText type="small" style={styles.subtitleText}>
+              {subtitle}
+            </ThemedText>
+          ) : null}
+        </View>
 
         <View style={styles.searchRow}>
           <View style={styles.searchContainer}>
@@ -465,8 +502,14 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.md,
     backgroundColor: Colors.dark.backgroundRoot,
   },
-  screenTitle: {
+  titleRow: {
     marginBottom: Spacing.lg,
+  },
+  screenTitle: {
+    marginBottom: Spacing.xs,
+  },
+  subtitleText: {
+    color: Colors.dark.textSecondary,
   },
   searchRow: {
     flexDirection: "row",
@@ -595,6 +638,10 @@ const styles = StyleSheet.create({
     marginRight: Spacing.xs,
   },
   chevron: {
+    marginLeft: Spacing.xs,
+  },
+  addButton: {
+    padding: Spacing.sm,
     marginLeft: Spacing.xs,
   },
   emptyContainer: {
