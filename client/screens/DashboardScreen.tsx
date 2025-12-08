@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   StyleSheet,
@@ -20,10 +20,12 @@ import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
 import { HeaderTitle } from "@/components/HeaderTitle";
+import { RoutineBuilderModal } from "@/components/RoutineBuilderModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { Spacing, BorderRadius, Colors, Typography, Shadows } from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
+import { getApiUrl } from "@/lib/query-client";
 
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
@@ -31,6 +33,20 @@ export default function DashboardScreen() {
   const { user } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [refreshing, setRefreshing] = React.useState(false);
+  const [routineModalVisible, setRoutineModalVisible] = useState(false);
+
+  const { data: favoriteIds = [] } = useQuery<string[]>({
+    queryKey: ["/api/favorites", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const baseUrl = getApiUrl();
+      const url = new URL(`/api/favorites/${user.id}`, baseUrl);
+      const response = await fetch(url.toString(), { credentials: "include" });
+      if (!response.ok) return [];
+      return response.json();
+    },
+    enabled: !!user?.id,
+  });
 
   const { data: readinessData, refetch: refetchReadiness } = useQuery({
     queryKey: ["/api/readiness", user?.id],
@@ -217,6 +233,28 @@ export default function DashboardScreen() {
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(200)}>
+          <Pressable onPress={() => setRoutineModalVisible(true)}>
+            <Card style={styles.generateRoutineCard} elevation={1}>
+              <View style={styles.generateRoutineContent}>
+                <View style={styles.generateRoutineIcon}>
+                  <Feather name="zap" size={24} color={Colors.dark.patAccent} />
+                </View>
+                <View style={styles.generateRoutineText}>
+                  <ThemedText type="h4">Generate Custom Routine</ThemedText>
+                  <ThemedText type="small" style={styles.generateRoutineSubtext}>
+                    {favoriteIds.length > 0 
+                      ? `Pat will use your ${favoriteIds.length} favorite exercises`
+                      : "Ask Pat to build a routine from your favorites"
+                    }
+                  </ThemedText>
+                </View>
+                <Feather name="chevron-right" size={20} color={Colors.dark.textSecondary} />
+              </View>
+            </Card>
+          </Pressable>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(250)}>
           <Card style={styles.todayCard} elevation={1}>
             <View style={styles.todayHeader}>
               <View style={styles.patBadge}>
@@ -263,7 +301,7 @@ export default function DashboardScreen() {
           </Card>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(300)}>
+        <Animated.View entering={FadeInDown.delay(350)}>
           <ThemedText type="h4" style={styles.sectionTitle}>
             This Week
           </ThemedText>
@@ -286,7 +324,7 @@ export default function DashboardScreen() {
           </View>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(350)}>
+        <Animated.View entering={FadeInDown.delay(400)}>
           <ThemedText type="h4" style={styles.sectionTitle}>
             Weekly Volume
           </ThemedText>
@@ -295,7 +333,7 @@ export default function DashboardScreen() {
           </Card>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(450)}>
+        <Animated.View entering={FadeInDown.delay(500)}>
           <View style={styles.sectionHeader}>
             <ThemedText type="h4" style={styles.sectionTitle}>
               Recent Sessions
@@ -331,6 +369,11 @@ export default function DashboardScreen() {
           )}
         </Animated.View>
       </ScrollView>
+
+      <RoutineBuilderModal
+        visible={routineModalVisible}
+        onClose={() => setRoutineModalVisible(false)}
+      />
     </ThemedView>
   );
 }
@@ -574,6 +617,31 @@ const styles = StyleSheet.create({
   metricValue: {
     color: Colors.dark.text,
     fontWeight: "600",
+  },
+  generateRoutineCard: {
+    marginBottom: Spacing.lg,
+    borderWidth: 1,
+    borderColor: Colors.dark.patAccent + "40",
+  },
+  generateRoutineContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+  },
+  generateRoutineIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.dark.patAccent + "20",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  generateRoutineText: {
+    flex: 1,
+  },
+  generateRoutineSubtext: {
+    color: Colors.dark.textSecondary,
+    marginTop: Spacing.xs,
   },
   todayCard: {
     marginBottom: Spacing.xl,
