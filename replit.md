@@ -18,7 +18,7 @@ Preferred communication style: Simple, everyday language.
 
 **Navigation Structure**: The app implements a hybrid navigation pattern using React Navigation:
 - Root stack navigator manages authentication flow (onboarding vs. authenticated states)
-- Bottom tab navigator with 4 primary tabs (Dashboard, Analytics, Library, Profile)
+- Bottom tab navigator with 5 primary tabs (Dashboard, Analytics, Programs, Library, Profile)
 - Floating Action Button (FAB) overlaying the tab bar for starting workouts
 - Modal presentations for active workout sessions and exercise details
 - Stack navigators nested within each tab for screen hierarchies
@@ -78,7 +78,14 @@ The database schema defines the following core entities:
 
 **User Favorite Exercises**: Junction table storing user's preferred exercises for personalized routine generation. Each record links a user to an exercise they've marked as a favorite.
 
-**User Routines**: Stores AI-generated workout routines including name, description, weekly schedule, and the exercises used. Created through the "Generate Custom Routine" feature on Dashboard.
+**User Routines**: Stores workout routines with full structure supporting multi-day programs. Routines can be:
+- AI-generated using Pat and the user's favorited exercises
+- Manually built using the Manual Routine Builder with superset support, rep ranges (min/max), RPE targets
+- Created from preset templates (Push/Pull/Legs, Upper/Lower, Full Body, StrongLifts 5x5)
+
+**Routine Days**: Individual training days within a routine, each with its own name and ordering.
+
+**Routine Exercises**: Exercises assigned to routine days with sets, rep ranges (min/max), rest intervals, RPE targets, superset group IDs for grouping, and notes.
 
 **Exercise Sets**: Granular set-level data capturing weight, reps, RPE (Rate of Perceived Exertion), rest intervals, and optional performance notes.
 
