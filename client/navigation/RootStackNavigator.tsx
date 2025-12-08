@@ -9,13 +9,15 @@ import ManualRoutineBuilderScreen from "@/screens/ManualRoutineBuilderScreen";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { useAuth } from "@/hooks/useAuth";
 
+export type TemplateType = 'ppl' | 'upper_lower' | 'full_body' | 'strength_5x5';
+
 export type RootStackParamList = {
   Onboarding: undefined;
   Main: undefined;
   ActiveWorkout: undefined;
   ExerciseDetail: { exerciseId: string };
   ReadinessInput: undefined;
-  ManualRoutineBuilder: undefined;
+  ManualRoutineBuilder: { template?: TemplateType } | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();

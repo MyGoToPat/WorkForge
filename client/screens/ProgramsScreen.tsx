@@ -12,7 +12,7 @@ import { Card } from "@/components/Card";
 import { RoutineBuilderModal } from "@/components/RoutineBuilderModal";
 import { useAuth } from "@/hooks/useAuth";
 import { Spacing, Colors, BorderRadius } from "@/constants/theme";
-import type { RootStackParamList } from "@/navigation/RootStackNavigator";
+import type { RootStackParamList, TemplateType } from "@/navigation/RootStackNavigator";
 
 export default function ProgramsScreen() {
   const insets = useSafeAreaInsets();
@@ -31,6 +31,10 @@ export default function ProgramsScreen() {
 
   const handlePatBuild = () => {
     setPatModalVisible(true);
+  };
+
+  const handleTemplateSelect = (template: TemplateType) => {
+    navigation.navigate("ManualRoutineBuilder", { template });
   };
 
   return (
@@ -132,7 +136,7 @@ export default function ProgramsScreen() {
             Start with a proven program structure
           </ThemedText>
           <View style={styles.templateGrid}>
-            <Card elevation={1} style={styles.templateCard}>
+            <Card elevation={1} style={styles.templateCard} onPress={() => handleTemplateSelect('ppl')}>
               <View style={styles.templateContent}>
                 <View style={[styles.templateIcon, { backgroundColor: "#5B21B6" + "20" }]}>
                   <ThemedText type="h4" style={{ color: "#5B21B6" }}>PPL</ThemedText>
@@ -144,7 +148,7 @@ export default function ProgramsScreen() {
                 </View>
               </View>
             </Card>
-            <Card elevation={1} style={styles.templateCard}>
+            <Card elevation={1} style={styles.templateCard} onPress={() => handleTemplateSelect('upper_lower')}>
               <View style={styles.templateContent}>
                 <View style={[styles.templateIcon, { backgroundColor: "#059669" + "20" }]}>
                   <ThemedText type="h4" style={{ color: "#059669" }}>U/L</ThemedText>
@@ -153,7 +157,7 @@ export default function ProgramsScreen() {
                 <ThemedText type="small" style={styles.templateMeta}>4 days/week</ThemedText>
               </View>
             </Card>
-            <Card elevation={1} style={styles.templateCard}>
+            <Card elevation={1} style={styles.templateCard} onPress={() => handleTemplateSelect('full_body')}>
               <View style={styles.templateContent}>
                 <View style={[styles.templateIcon, { backgroundColor: "#DC2626" + "20" }]}>
                   <ThemedText type="h4" style={{ color: "#DC2626" }}>FB</ThemedText>
@@ -162,12 +166,12 @@ export default function ProgramsScreen() {
                 <ThemedText type="small" style={styles.templateMeta}>3 days/week</ThemedText>
               </View>
             </Card>
-            <Card elevation={1} style={styles.templateCard}>
+            <Card elevation={1} style={styles.templateCard} onPress={() => handleTemplateSelect('strength_5x5')}>
               <View style={styles.templateContent}>
                 <View style={[styles.templateIcon, { backgroundColor: "#2563EB" + "20" }]}>
                   <ThemedText type="h4" style={{ color: "#2563EB" }}>5x5</ThemedText>
                 </View>
-                <ThemedText type="body">Strength 5x5</ThemedText>
+                <ThemedText type="body">StrongLifts 5x5</ThemedText>
                 <ThemedText type="small" style={styles.templateMeta}>3 days/week</ThemedText>
                 <View style={styles.templateBadge}>
                   <ThemedText type="small" style={styles.templateBadgeText}>Beginner</ThemedText>

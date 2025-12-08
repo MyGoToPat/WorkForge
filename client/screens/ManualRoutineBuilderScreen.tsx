@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import {
   View,
   StyleSheet,
@@ -10,9 +10,10 @@ import {
   Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { RootStackParamList, TemplateType } from "@/navigation/RootStackNavigator";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -70,12 +71,64 @@ const SUPERSET_COLORS = [
   "#95E1D3",
 ];
 
+interface TemplateDayConfig {
+  name: string;
+  targetMuscles?: string[];
+  specificExercises?: string[];
+}
+
+interface TemplateConfig {
+  name: string;
+  days: TemplateDayConfig[];
+}
+
+const TEMPLATE_STRUCTURES: Record<TemplateType, TemplateConfig> = {
+  ppl: {
+    name: 'Push Pull Legs',
+    days: [
+      { name: 'Push Day', targetMuscles: ['chest', 'shoulders', 'triceps'] },
+      { name: 'Pull Day', targetMuscles: ['back', 'biceps'] },
+      { name: 'Leg Day', targetMuscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+      { name: 'Push Day 2', targetMuscles: ['chest', 'shoulders', 'triceps'] },
+      { name: 'Pull Day 2', targetMuscles: ['back', 'biceps'] },
+      { name: 'Leg Day 2', targetMuscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+    ]
+  },
+  upper_lower: {
+    name: 'Upper Lower',
+    days: [
+      { name: 'Upper A', targetMuscles: ['chest', 'back', 'shoulders', 'biceps', 'triceps'] },
+      { name: 'Lower A', targetMuscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+      { name: 'Upper B', targetMuscles: ['chest', 'back', 'shoulders', 'biceps', 'triceps'] },
+      { name: 'Lower B', targetMuscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+    ]
+  },
+  full_body: {
+    name: 'Full Body',
+    days: [
+      { name: 'Full Body A', targetMuscles: ['chest', 'back', 'quadriceps', 'shoulders', 'core'] },
+      { name: 'Full Body B', targetMuscles: ['back', 'hamstrings', 'chest', 'biceps', 'triceps'] },
+      { name: 'Full Body C', targetMuscles: ['quadriceps', 'glutes', 'shoulders', 'core', 'calves'] },
+    ]
+  },
+  strength_5x5: {
+    name: 'StrongLifts 5x5',
+    days: [
+      { name: 'Workout A', specificExercises: ['Barbell Squat', 'Barbell Bench Press', 'Barbell Row'] },
+      { name: 'Workout B', specificExercises: ['Barbell Squat', 'Overhead Press', 'Deadlift'] },
+    ]
+  }
+};
+
 export default function ManualRoutineBuilderScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
+  const route = useRoute<RouteProp<RootStackParamList, 'ManualRoutineBuilder'>>();
   const { user } = useAuth();
   const { theme } = useTheme();
   const queryClient = useQueryClient();
+
+  const templateType = route.params?.template;
 
   const [routineName, setRoutineName] = useState("");
   const [routineNotes, setRoutineNotes] = useState("");
@@ -88,6 +141,7 @@ export default function ManualRoutineBuilderScreen() {
   const [selectedExercise, setSelectedExercise] = useState<RoutineExercise | null>(null);
   const [substitutionMode, setSubstitutionMode] = useState(false);
   const [exerciseToReplace, setExerciseToReplace] = useState<RoutineExercise | null>(null);
+  const [templateApplied, setTemplateApplied] = useState(false);
 
   const { data: exercises = [] } = useQuery<Exercise[]>({
     queryKey: ["/api/exercises"],
@@ -97,6 +151,100 @@ export default function ManualRoutineBuilderScreen() {
     queryKey: ["/api/favorites", user?.id],
     enabled: !!user?.id,
   });
+
+  const applyTemplate = useCallback((template: TemplateType) => {
+    const config = TEMPLATE_STRUCTURES[template];
+    if (!config || exercises.length === 0) return;
+
+    const favoriteExercises = exercises.filter(ex => 
+      favorites.some(f => f.exerciseId === ex.id)
+    );
+
+    const findExerciseForMuscle = (muscle: string, usedIds: Set<string>): Exercise | null => {
+      const favorite = favoriteExercises.find(
+        ex => ex.muscleTarget.toLowerCase() === muscle.toLowerCase() && !usedIds.has(ex.id)
+      );
+      if (favorite) return favorite;
+      
+      const any = exercises.find(
+        ex => ex.muscleTarget.toLowerCase() === muscle.toLowerCase() && !usedIds.has(ex.id)
+      );
+      return any || null;
+    };
+
+    const findExerciseByName = (name: string): Exercise | null => {
+      return exercises.find(ex => 
+        ex.name.toLowerCase().includes(name.toLowerCase())
+      ) || null;
+    };
+
+    const newDays: WorkoutDay[] = config.days.map((dayConfig, index) => {
+      const usedIds = new Set<string>();
+      let dayExercises: RoutineExercise[] = [];
+
+      if (dayConfig.specificExercises) {
+        dayExercises = dayConfig.specificExercises
+          .map(name => findExerciseByName(name))
+          .filter((ex): ex is Exercise => ex !== null)
+          .map((ex, exIndex) => {
+            usedIds.add(ex.id);
+            const is5x5 = template === 'strength_5x5';
+            return {
+              id: `ex-${Date.now()}-${index}-${exIndex}`,
+              exerciseId: ex.id,
+              exerciseName: ex.name,
+              muscleTarget: ex.muscleTarget,
+              sets: is5x5 ? 5 : DEFAULT_SETS,
+              repsMin: is5x5 ? 5 : DEFAULT_REPS_MIN,
+              repsMax: is5x5 ? 5 : DEFAULT_REPS_MAX,
+              restSeconds: is5x5 ? 180 : DEFAULT_REST,
+              rpeTarget: null,
+              notes: "",
+              supersetGroupId: null,
+              isSelected: false,
+            };
+          });
+      } else if (dayConfig.targetMuscles) {
+        dayExercises = dayConfig.targetMuscles
+          .map(muscle => findExerciseForMuscle(muscle, usedIds))
+          .filter((ex): ex is Exercise => ex !== null)
+          .map((ex, exIndex) => {
+            usedIds.add(ex.id);
+            return {
+              id: `ex-${Date.now()}-${index}-${exIndex}`,
+              exerciseId: ex.id,
+              exerciseName: ex.name,
+              muscleTarget: ex.muscleTarget,
+              sets: DEFAULT_SETS,
+              repsMin: DEFAULT_REPS_MIN,
+              repsMax: DEFAULT_REPS_MAX,
+              restSeconds: DEFAULT_REST,
+              rpeTarget: null,
+              notes: "",
+              supersetGroupId: null,
+              isSelected: false,
+            };
+          });
+      }
+
+      return {
+        id: `day-${Date.now()}-${index}`,
+        name: dayConfig.name,
+        exercises: dayExercises,
+      };
+    });
+
+    setRoutineName(config.name);
+    setDays(newDays);
+    setSelectedDayIndex(0);
+    setTemplateApplied(true);
+  }, [exercises, favorites]);
+
+  useEffect(() => {
+    if (templateType && exercises.length > 0 && !templateApplied) {
+      applyTemplate(templateType);
+    }
+  }, [templateType, exercises, templateApplied, applyTemplate]);
 
   const favoriteExerciseIds = new Set(favorites.map((f) => f.exerciseId));
 
