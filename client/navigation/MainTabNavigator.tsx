@@ -14,6 +14,7 @@ import Animated, {
 
 import DashboardScreen from "@/screens/DashboardScreen";
 import AnalyticsScreen from "@/screens/AnalyticsScreen";
+import ProgramsScreen from "@/screens/ProgramsScreen";
 import LibraryScreen from "@/screens/LibraryScreen";
 import ProfileScreen from "@/screens/ProfileScreen";
 import { useTheme } from "@/hooks/useTheme";
@@ -23,6 +24,7 @@ import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 export type MainTabParamList = {
   Dashboard: undefined;
   Analytics: undefined;
+  Programs: undefined;
   Library: undefined;
   Profile: undefined;
 };
@@ -117,6 +119,16 @@ export default function MainTabNavigator() {
             title: "Analytics",
             tabBarIcon: ({ color, size }) => (
               <Feather name="activity" size={size} color={color} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="Programs"
+          component={ProgramsScreen}
+          options={{
+            title: "Programs",
+            tabBarIcon: ({ color, size }) => (
+              <Feather name="clipboard" size={size} color={color} />
             ),
           }}
         />
