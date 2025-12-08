@@ -16,6 +16,10 @@ import {
   type InsertGamificationStat,
   type ExerciseVideoLink,
   type InsertExerciseVideoLink,
+  type UserFavoriteExercise,
+  type InsertUserFavoriteExercise,
+  type GeneratedRoutine,
+  type InsertGeneratedRoutine,
   users,
   exerciseLibrary,
   sessions,
@@ -24,6 +28,8 @@ import {
   userReadinessScores,
   gamificationStats,
   exerciseVideoLinks,
+  userFavoriteExercises,
+  generatedRoutines,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
@@ -80,6 +86,20 @@ export interface IStorage {
   updateExerciseVideoLink(id: string, data: Partial<InsertExerciseVideoLink>): Promise<ExerciseVideoLink | undefined>;
   deleteExerciseVideoLink(id: string): Promise<boolean>;
   setPrimaryVideoLink(exerciseId: string, videoLinkId: string): Promise<void>;
+
+  // Favorite Exercises
+  getUserFavoriteExercises(userId: string): Promise<UserFavoriteExercise[]>;
+  getUserFavoriteExerciseIds(userId: string): Promise<string[]>;
+  addFavoriteExercise(userId: string, exerciseId: string): Promise<UserFavoriteExercise>;
+  removeFavoriteExercise(userId: string, exerciseId: string): Promise<boolean>;
+  isExerciseFavorited(userId: string, exerciseId: string): Promise<boolean>;
+
+  // Generated Routines
+  getUserGeneratedRoutines(userId: string): Promise<GeneratedRoutine[]>;
+  getGeneratedRoutine(id: string): Promise<GeneratedRoutine | undefined>;
+  createGeneratedRoutine(routine: InsertGeneratedRoutine): Promise<GeneratedRoutine>;
+  updateGeneratedRoutine(id: string, data: Partial<InsertGeneratedRoutine>): Promise<GeneratedRoutine | undefined>;
+  deleteGeneratedRoutine(id: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -427,6 +447,89 @@ export class DatabaseStorage implements IStorage {
     await db.update(exerciseVideoLinks)
       .set({ isPrimary: true })
       .where(eq(exerciseVideoLinks.id, videoLinkId));
+  }
+
+  // Favorite Exercises
+  async getUserFavoriteExercises(userId: string): Promise<UserFavoriteExercise[]> {
+    return db.select().from(userFavoriteExercises)
+      .where(eq(userFavoriteExercises.userId, userId))
+      .orderBy(desc(userFavoriteExercises.createdAt));
+  }
+
+  async getUserFavoriteExerciseIds(userId: string): Promise<string[]> {
+    const favorites = await db.select({ exerciseId: userFavoriteExercises.exerciseId })
+      .from(userFavoriteExercises)
+      .where(eq(userFavoriteExercises.userId, userId));
+    return favorites.map(f => f.exerciseId);
+  }
+
+  async addFavoriteExercise(userId: string, exerciseId: string): Promise<UserFavoriteExercise> {
+    const existing = await db.select().from(userFavoriteExercises)
+      .where(and(
+        eq(userFavoriteExercises.userId, userId),
+        eq(userFavoriteExercises.exerciseId, exerciseId)
+      ));
+    
+    if (existing.length > 0) {
+      return existing[0];
+    }
+    
+    const [created] = await db.insert(userFavoriteExercises)
+      .values({ userId, exerciseId })
+      .returning();
+    return created;
+  }
+
+  async removeFavoriteExercise(userId: string, exerciseId: string): Promise<boolean> {
+    const result = await db.delete(userFavoriteExercises)
+      .where(and(
+        eq(userFavoriteExercises.userId, userId),
+        eq(userFavoriteExercises.exerciseId, exerciseId)
+      ))
+      .returning();
+    return result.length > 0;
+  }
+
+  async isExerciseFavorited(userId: string, exerciseId: string): Promise<boolean> {
+    const [existing] = await db.select().from(userFavoriteExercises)
+      .where(and(
+        eq(userFavoriteExercises.userId, userId),
+        eq(userFavoriteExercises.exerciseId, exerciseId)
+      ));
+    return !!existing;
+  }
+
+  // Generated Routines
+  async getUserGeneratedRoutines(userId: string): Promise<GeneratedRoutine[]> {
+    return db.select().from(generatedRoutines)
+      .where(eq(generatedRoutines.userId, userId))
+      .orderBy(desc(generatedRoutines.createdAt));
+  }
+
+  async getGeneratedRoutine(id: string): Promise<GeneratedRoutine | undefined> {
+    const [routine] = await db.select().from(generatedRoutines)
+      .where(eq(generatedRoutines.id, id));
+    return routine || undefined;
+  }
+
+  async createGeneratedRoutine(routine: InsertGeneratedRoutine): Promise<GeneratedRoutine> {
+    const [created] = await db.insert(generatedRoutines).values(routine).returning();
+    return created;
+  }
+
+  async updateGeneratedRoutine(id: string, data: Partial<InsertGeneratedRoutine>): Promise<GeneratedRoutine | undefined> {
+    const [updated] = await db.update(generatedRoutines)
+      .set(data)
+      .where(eq(generatedRoutines.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteGeneratedRoutine(id: string): Promise<boolean> {
+    const result = await db.delete(generatedRoutines)
+      .where(eq(generatedRoutines.id, id))
+      .returning();
+    return result.length > 0;
   }
 }
 

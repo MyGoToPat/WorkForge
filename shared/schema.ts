@@ -162,6 +162,38 @@ export const voiceInteractions = pgTable("voice_interactions", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// User favorite exercises - for personalized routine generation
+export const userFavoriteExercises = pgTable("user_favorite_exercises", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  exerciseId: varchar("exercise_id").references(() => exerciseLibrary.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Generated routines - multi-day workout programs built by Pat from favorites
+export const generatedRoutines = pgTable("generated_routines", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  daysPerWeek: integer("days_per_week").notNull(),
+  weeklySchedule: jsonb("weekly_schedule").$type<{
+    dayOfWeek: string;
+    focus: string;
+    exercises: {
+      exerciseId: string;
+      exerciseName: string;
+      sets: number;
+      reps: string;
+      restSeconds: number;
+      notes?: string;
+    }[];
+  }[]>().notNull(),
+  isActive: boolean("is_active").default(true),
+  patNotes: text("pat_notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({
   adaptivePrograms: many(adaptivePrograms),
@@ -169,6 +201,17 @@ export const usersRelations = relations(users, ({ many }) => ({
   readinessScores: many(userReadinessScores),
   gamificationStats: many(gamificationStats),
   voiceInteractions: many(voiceInteractions),
+  favoriteExercises: many(userFavoriteExercises),
+  generatedRoutines: many(generatedRoutines),
+}));
+
+export const userFavoriteExercisesRelations = relations(userFavoriteExercises, ({ one }) => ({
+  user: one(users, { fields: [userFavoriteExercises.userId], references: [users.id] }),
+  exercise: one(exerciseLibrary, { fields: [userFavoriteExercises.exerciseId], references: [exerciseLibrary.id] }),
+}));
+
+export const generatedRoutinesRelations = relations(generatedRoutines, ({ one }) => ({
+  user: one(users, { fields: [generatedRoutines.userId], references: [users.id] }),
 }));
 
 export const adaptiveProgramsRelations = relations(adaptivePrograms, ({ one, many }) => ({
@@ -250,3 +293,11 @@ export type GamificationStat = typeof gamificationStats.$inferSelect;
 export const insertExerciseVideoLinkSchema = createInsertSchema(exerciseVideoLinks).omit({ id: true, createdAt: true });
 export type InsertExerciseVideoLink = z.infer<typeof insertExerciseVideoLinkSchema>;
 export type ExerciseVideoLink = typeof exerciseVideoLinks.$inferSelect;
+
+export const insertUserFavoriteExerciseSchema = createInsertSchema(userFavoriteExercises).omit({ id: true, createdAt: true });
+export type InsertUserFavoriteExercise = z.infer<typeof insertUserFavoriteExerciseSchema>;
+export type UserFavoriteExercise = typeof userFavoriteExercises.$inferSelect;
+
+export const insertGeneratedRoutineSchema = createInsertSchema(generatedRoutines).omit({ id: true, createdAt: true });
+export type InsertGeneratedRoutine = z.infer<typeof insertGeneratedRoutineSchema>;
+export type GeneratedRoutine = typeof generatedRoutines.$inferSelect;
