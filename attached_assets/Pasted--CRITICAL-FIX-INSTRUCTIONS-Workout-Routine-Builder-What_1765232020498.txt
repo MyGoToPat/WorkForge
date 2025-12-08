@@ -1,0 +1,315 @@
+# CRITICAL FIX INSTRUCTIONS - Workout Routine Builder
+
+## What Went Wrong
+
+Replit built pieces but they don't connect:
+
+| Issue | Root Cause |
+|-------|-----------|
+| "Add Exercise" does nothing | Prop mismatch: `visible` vs `modalVisible` |
+| Templates don't respond to clicks | No `onPress` handlers on template cards |
+| Two exercise libraries | Created new picker instead of reusing existing Library |
+| Days are just "Day 1, Day 2" | Missing day naming and scheduling UI |
+
+---
+
+## FIX PRIORITY ORDER
+
+### Fix 1: Make "Add Exercise" Button Work
+
+**File:** `ManualRoutineBuilderScreen.tsx` (or wherever ExercisePicker is used)
+
+**Problem:** The modal has `visible` prop but parent passes `modalVisible`
+
+```tsx
+// BROKEN - prop name mismatch
+<ExercisePickerModal
+  modalVisible={showPicker}  // ❌ Wrong prop name
+  onClose={() => setShowPicker(false)}
+/>
+
+// FIXED
+<ExercisePickerModal
+  visible={showPicker}  // ✅ Correct prop name
+  onClose={() => setShowPicker(false)}
+/>
+```
+
+**Or fix the modal component itself to accept both:**
+```tsx
+function ExercisePickerModal({ visible, modalVisible, ...props }) {
+  const isVisible = visible ?? modalVisible; // Accept either
+  // ...
+}
+```
+
+---
+
+### Fix 2: Use EXISTING Exercise Library (Not Duplicate)
+
+**Problem:** Manual builder created its own exercise picker. Should reuse the Library screen's data and components.
+
+**Solution:** 
+
+1. Import from existing library:
+```tsx
+// Use the SAME hook/query that Library tab uses
+import { useExercises } from '@/hooks/useExercises'; // or wherever it lives
+```
+
+2. The picker should show:
+   - Exercise name
+   - Video thumbnail (if available) 
+   - Favorite star (filled if user favorited it)
+   - Muscle target badge
+   - "Add" button
+
+3. **DELETE** any duplicate exercise fetching code that doesn't reference `exercise_library` table with favorites join.
+
+---
+
+### Fix 3: Template Cards Need Click Handlers
+
+**File:** `ProgramsScreen.tsx` (or wherever templates are shown)
+
+**Current:** Template cards are static `<View>` elements
+
+**Fix:** Each template needs TWO buttons:
+
+```tsx
+<View style={styles.templateCard}>
+  <Text style={styles.templateTitle}>Push Pull Legs</Text>
+  <Text style={styles.templateSubtitle}>6 days/week • 18 exercises</Text>
+  
+  <View style={styles.templateActions}>
+    {/* Option 1: Let AI customize it */}
+    <Pressable 
+      style={styles.patButton}
+      onPress={() => handlePatCreate('ppl')}
+    >
+      <Text>Have Pat Create</Text>
+    </Pressable>
+    
+    {/* Option 2: Pre-fill and let user customize */}
+    <Pressable 
+      style={styles.customizeButton}
+      onPress={() => handleCustomize('ppl')}
+    >
+      <Text>Customize</Text>
+    </Pressable>
+  </View>
+</View>
+```
+
+**Handler Logic:**
+
+```tsx
+const handlePatCreate = (templateType: string) => {
+  // Navigate to Pat AI with template context
+  navigation.navigate('PatChat', { 
+    initialPrompt: `Create a ${templateType} routine for me`,
+    templateType 
+  });
+};
+
+const handleCustomize = (templateType: string) => {
+  // Get user's favorite exercises
+  const favorites = userFavorites.length > 0 
+    ? userFavorites 
+    : getRandomExercisesForTemplate(templateType);
+  
+  // Navigate to builder with pre-filled exercises
+  navigation.navigate('ManualRoutineBuilder', {
+    prefillTemplate: templateType,
+    prefillExercises: favorites
+  });
+};
+```
+
+---
+
+### Fix 4: Day Naming and Scheduling
+
+**Current UI:** Just "Day 1" tab with no options
+
+**Required UI:**
+
+```
+┌─────────────────────────────────────────────────────────┐
+│ Workout Days                              [+ Add Day]   │
+├─────────────────────────────────────────────────────────┤
+│                                                         │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │  Push Day    │  │  Pull Day    │  │  Leg Day     │  │
+│  │  (Monday)    │  │  (Wednesday) │  │  (Friday)    │  │
+│  │  4 exercises │  │  5 exercises │  │  6 exercises │  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
+│                                                         │
+└─────────────────────────────────────────────────────────┘
+```
+
+**Day Card Component:**
+
+```tsx
+<Pressable 
+  style={[styles.dayCard, selectedDay === day.id && styles.dayCardSelected]}
+  onPress={() => setSelectedDay(day.id)}
+  onLongPress={() => showDayOptions(day.id)} // Rename, Delete, Duplicate
+>
+  {/* Editable day name */}
+  <TextInput
+    value={day.name}
+    onChangeText={(text) => updateDayName(day.id, text)}
+    placeholder="Day Name"
+    style={styles.dayNameInput}
+  />
+  
+  {/* Optional day-of-week picker */}
+  <Pressable onPress={() => showDayPicker(day.id)}>
+    <Text style={styles.scheduledDay}>
+      {day.scheduledDay || 'Tap to schedule'}
+    </Text>
+  </Pressable>
+  
+  <Text style={styles.exerciseCount}>
+    {day.exercises.length} exercises
+  </Text>
+</Pressable>
+```
+
+**Day-of-Week Picker (Modal or Dropdown):**
+
+```tsx
+const DAYS_OF_WEEK = [
+  { value: null, label: 'No specific day (flexible)' },
+  { value: 'monday', label: 'Monday' },
+  { value: 'tuesday', label: 'Tuesday' },
+  { value: 'wednesday', label: 'Wednesday' },
+  { value: 'thursday', label: 'Thursday' },
+  { value: 'friday', label: 'Friday' },
+  { value: 'saturday', label: 'Saturday' },
+  { value: 'sunday', label: 'Sunday' },
+];
+```
+
+**IMPORTANT:** Day scheduling should be OPTIONAL. Default to "flexible" (no specific day). Users hate rigid calendar locking.
+
+---
+
+### Fix 5: Update Database Schema for Day Names
+
+**Add to `routine_days` table:**
+
+```sql
+ALTER TABLE routine_days 
+ADD COLUMN IF NOT EXISTS scheduled_day TEXT; -- 'monday', 'tuesday', etc. or NULL for flexible
+```
+
+---
+
+## Template Pre-fill Data
+
+When user clicks "Customize" on a template:
+
+```tsx
+const TEMPLATE_STRUCTURES = {
+  ppl: {
+    name: 'Push Pull Legs',
+    days: [
+      { name: 'Push Day', targetMuscles: ['chest', 'shoulders', 'triceps'] },
+      { name: 'Pull Day', targetMuscles: ['back', 'biceps'] },
+      { name: 'Leg Day', targetMuscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+      { name: 'Push Day', targetMuscles: ['chest', 'shoulders', 'triceps'] },
+      { name: 'Pull Day', targetMuscles: ['back', 'biceps'] },
+      { name: 'Leg Day', targetMuscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+    ]
+  },
+  upper_lower: {
+    name: 'Upper Lower',
+    days: [
+      { name: 'Upper A', targetMuscles: ['chest', 'back', 'shoulders', 'biceps', 'triceps'] },
+      { name: 'Lower A', targetMuscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+      { name: 'Upper B', targetMuscles: ['chest', 'back', 'shoulders', 'biceps', 'triceps'] },
+      { name: 'Lower B', targetMuscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+    ]
+  },
+  full_body: {
+    name: 'Full Body',
+    days: [
+      { name: 'Full Body A', targetMuscles: ['chest', 'back', 'quadriceps', 'shoulders', 'core'] },
+      { name: 'Full Body B', targetMuscles: ['back', 'hamstrings', 'chest', 'biceps', 'triceps'] },
+      { name: 'Full Body C', targetMuscles: ['quadriceps', 'glutes', 'shoulders', 'core', 'calves'] },
+    ]
+  },
+  strength_5x5: {
+    name: 'StrongLifts 5x5',
+    days: [
+      { name: 'Workout A', exercises: ['Barbell Squat', 'Barbell Bench Press', 'Barbell Row'] },
+      { name: 'Workout B', exercises: ['Barbell Squat', 'Overhead Press', 'Deadlift'] },
+    ]
+  }
+};
+```
+
+**Pre-fill Logic:**
+
+```tsx
+function prefillFromTemplate(templateType: string, userFavorites: Exercise[]) {
+  const template = TEMPLATE_STRUCTURES[templateType];
+  
+  return template.days.map(day => {
+    let exercises;
+    
+    if (day.exercises) {
+      // Template specifies exact exercises (like 5x5)
+      exercises = day.exercises.map(name => findExerciseByName(name));
+    } else {
+      // Pick from user favorites first, then fill with any matching muscle
+      exercises = day.targetMuscles.map(muscle => {
+        const favorite = userFavorites.find(e => e.muscleTarget === muscle);
+        if (favorite) return favorite;
+        return getRandomExerciseForMuscle(muscle);
+      });
+    }
+    
+    return {
+      name: day.name,
+      scheduledDay: null, // Flexible by default
+      exercises: exercises.map(ex => ({
+        ...ex,
+        sets: 3,
+        repsMin: 8,
+        repsMax: 12,
+        restSeconds: 90,
+        rpeTarget: 7
+      }))
+    };
+  });
+}
+```
+
+---
+
+## Verification Checklist
+
+After implementing fixes, verify:
+
+- [ ] Clicking "Add Exercise" opens picker modal
+- [ ] Picker shows exercises from existing library with favorites/videos
+- [ ] Can add multiple exercises to a day
+- [ ] Can rename day by tapping on day name
+- [ ] Can optionally assign day-of-week
+- [ ] Clicking PPL template "Customize" pre-fills builder with 6 days
+- [ ] Clicking "Have Pat Create" navigates to Pat with template context
+- [ ] Supersets still work (colored indicators)
+- [ ] Save creates routine in database
+- [ ] Saved routine appears in "My Programs" list
+
+---
+
+## DO NOT
+
+- ❌ Create another exercise picker component - reuse existing
+- ❌ Make day-of-week scheduling mandatory - keep it optional
+- ❌ Remove superset or RPE features that already work
+- ❌ Break the existing Library tab favorites functionality

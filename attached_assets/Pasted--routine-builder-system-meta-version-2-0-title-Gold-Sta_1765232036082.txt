@@ -1,0 +1,808 @@
+{
+  "routine_builder_system": {
+    "meta": {
+      "version": "2.0",
+      "title": "Gold Standard Workout Routine Builder",
+      "description": "Complete routine building system based on top-performing apps (Hevy, Strong, JEFIT, Fitbod) and user research from Reddit, app reviews, and fitness communities.",
+      "priority": "P0 - Core Feature"
+    },
+
+    "replit_precheck": {
+      "goal": "Before building anything new, confirm what already exists and align with this spec.",
+      "mandatory_checks": [
+        {
+          "check": "Search for /routines or /programs routes in app folder",
+          "if_exists": "Extend existing routes to match this spec",
+          "if_missing": "Create new routes as specified"
+        },
+        {
+          "check": "Search for RoutineBuilder, ProgramBuilder, WorkoutBuilder components",
+          "if_exists": "Enhance with missing features from this spec",
+          "if_missing": "Build complete component as specified"
+        },
+        {
+          "check": "Search Supabase for tables: routines, routine_days, routine_exercises, exercise_library",
+          "if_exists": "Extend schema to include missing fields",
+          "if_missing": "Create full schema as specified"
+        },
+        {
+          "check": "Verify exercise_library has 100+ exercises with muscle_target and movement_pattern",
+          "if_insufficient": "Seed with complete exercise library"
+        },
+        {
+          "check": "Check for existing superset or circuit grouping logic",
+          "if_exists": "Ensure UI exposes this feature properly",
+          "if_missing": "Implement grouping system"
+        }
+      ],
+      "critical_warning": "Do NOT rebuild from scratch if partial implementation exists. Extend and fix what is there."
+    },
+
+    "gold_standard_features": {
+      "summary": "Based on research of 10+ top workout apps and Reddit user feedback, these are the TOP 5 most-requested features for routine builders.",
+      "features": {
+        "1_drag_and_drop_reordering": {
+          "priority": "CRITICAL",
+          "description": "Intuitive drag-and-drop interface to reorder exercises within a workout day",
+          "user_quote": "I just want to drag exercises around like I can in every other modern app",
+          "implementation": {
+            "library": "Use @dnd-kit/core or react-beautiful-dnd",
+            "behavior": [
+              "Grip handle icon on left side of each exercise card",
+              "Visual feedback during drag (opacity, elevation shadow)",
+              "Drop zones highlight when dragging over",
+              "Order persists to database on drop",
+              "Works on mobile with long-press to initiate drag"
+            ],
+            "fallback": "If drag-drop fails, provide up/down arrow buttons"
+          }
+        },
+
+        "2_supersets_and_circuits": {
+          "priority": "CRITICAL",
+          "description": "Group 2+ exercises into supersets, tri-sets, or circuits that are performed back-to-back",
+          "user_quote": "Being able to label drop sets, failure sets, supersets etc is why I switched apps",
+          "implementation": {
+            "superset": "2 exercises grouped, performed alternating with minimal rest",
+            "tri_set": "3 exercises grouped",
+            "circuit": "4+ exercises grouped, performed in sequence",
+            "ui_behavior": [
+              "Select multiple exercises via checkbox or multi-select mode",
+              "Button: 'Create Superset' appears when 2+ selected",
+              "Grouped exercises show colored bracket/line on left edge",
+              "Each superset has unique color for visual distinction",
+              "Can add/remove exercises from existing superset",
+              "Can 'ungroup' to break superset apart"
+            ],
+            "rest_handling": {
+              "between_exercises_in_superset": "0-30 seconds (configurable)",
+              "between_superset_rounds": "60-180 seconds (configurable)"
+            }
+          }
+        },
+
+        "3_multi_day_split_structure": {
+          "priority": "CRITICAL",
+          "description": "Create full weekly programs with named workout days, not just single workouts",
+          "user_quote": "I need Push/Pull/Legs days, Upper/Lower split - not just random workouts",
+          "implementation": {
+            "day_structure": {
+              "each_day_has": {
+                "day_name": "Custom name like 'Push Day', 'Leg Day A', 'Upper Body'",
+                "day_order": "Position in the weekly cycle (1-7)",
+                "exercises": "Array of exercises with full configuration",
+                "estimated_duration": "Auto-calculated based on exercises, sets, rest"
+              }
+            },
+            "split_templates": [
+              {
+                "name": "Push Pull Legs (PPL)",
+                "days": ["Push", "Pull", "Legs", "Push", "Pull", "Legs", "Rest"],
+                "frequency": "6 days/week"
+              },
+              {
+                "name": "Upper Lower",
+                "days": ["Upper", "Lower", "Rest", "Upper", "Lower", "Rest", "Rest"],
+                "frequency": "4 days/week"
+              },
+              {
+                "name": "Bro Split",
+                "days": ["Chest", "Back", "Shoulders", "Arms", "Legs", "Rest", "Rest"],
+                "frequency": "5 days/week"
+              },
+              {
+                "name": "Full Body 3x",
+                "days": ["Full Body A", "Rest", "Full Body B", "Rest", "Full Body C", "Rest", "Rest"],
+                "frequency": "3 days/week"
+              }
+            ],
+            "ui_behavior": [
+              "Horizontal scrollable tabs for each day",
+              "Add Day button creates new day with default name 'Day X'",
+              "Tap day name to rename",
+              "Long-press day tab to reorder days",
+              "Delete day with confirmation (exercises will be lost)",
+              "Copy day to duplicate exercises to new day"
+            ]
+          }
+        },
+
+        "4_per_exercise_configuration": {
+          "priority": "CRITICAL",
+          "description": "Configure sets, rep ranges, rest time, RPE, tempo, and notes for each exercise",
+          "user_quote": "I want to configure default sets, reps and rest times per exercise",
+          "implementation": {
+            "configurable_fields": {
+              "sets": {
+                "type": "number",
+                "default": 3,
+                "min": 1,
+                "max": 10,
+                "description": "Number of sets to perform"
+              },
+              "reps_min": {
+                "type": "number",
+                "default": 8,
+                "min": 1,
+                "max": 100,
+                "description": "Minimum reps per set"
+              },
+              "reps_max": {
+                "type": "number",
+                "default": 12,
+                "min": 1,
+                "max": 100,
+                "description": "Maximum reps per set (must be >= reps_min)"
+              },
+              "rest_seconds": {
+                "type": "number",
+                "default": 90,
+                "min": 0,
+                "max": 600,
+                "step": 15,
+                "description": "Rest between sets in seconds"
+              },
+              "rpe_target": {
+                "type": "number",
+                "default": 7,
+                "min": 5,
+                "max": 10,
+                "step": 0.5,
+                "description": "Target Rate of Perceived Exertion"
+              },
+              "tempo": {
+                "type": "string",
+                "default": null,
+                "placeholder": "3-1-2-0",
+                "description": "Eccentric-Pause-Concentric-Pause in seconds"
+              },
+              "notes": {
+                "type": "text",
+                "default": "",
+                "placeholder": "e.g., Squeeze at top, control the negative",
+                "description": "Custom notes for this exercise"
+              }
+            },
+            "ui_layout": {
+              "compact_view": "Show sets x reps range inline (3x8-12)",
+              "expanded_view": "Show all fields in grid when exercise is tapped/expanded",
+              "quick_edit": "Tap any value to edit inline without opening modal"
+            }
+          }
+        },
+
+        "5_exercise_substitution": {
+          "priority": "HIGH",
+          "description": "Swap exercises targeting the same muscle group when equipment is unavailable",
+          "user_quote": "If there is an exercise I don't like, it's easy to delete it and replace with something targeting the same muscle group",
+          "implementation": {
+            "swap_button": "Each exercise has 'Swap' icon that opens substitution modal",
+            "smart_suggestions": {
+              "logic": "Show exercises with same muscle_target and similar movement_pattern",
+              "priority_order": [
+                "Same muscle_target + same movement_pattern + same equipment",
+                "Same muscle_target + same movement_pattern + different equipment",
+                "Same muscle_target + different movement_pattern"
+              ]
+            },
+            "filters_in_swap_modal": [
+              "Equipment available (checkboxes)",
+              "Movement pattern filter",
+              "Search by name"
+            ],
+            "one_tap_swap": "Selecting a substitute immediately replaces the exercise, keeping sets/reps config"
+          }
+        }
+      }
+    },
+
+    "database_schema": {
+      "tables": {
+        "routines": {
+          "description": "Main routine/program table. One user can have many routines.",
+          "fields": {
+            "id": "uuid primary key default gen_random_uuid()",
+            "user_id": "uuid references auth.users not null",
+            "name": "text not null",
+            "description": "text nullable",
+            "split_type": "text nullable (ppl, upper_lower, bro_split, full_body, custom)",
+            "training_days_per_week": "integer default 3",
+            "is_active": "boolean default false",
+            "total_exercises": "integer default 0 (computed/cached)",
+            "estimated_duration_minutes": "integer nullable",
+            "created_at": "timestamptz default now()",
+            "updated_at": "timestamptz default now()"
+          },
+          "indexes": ["user_id", "is_active"]
+        },
+
+        "routine_days": {
+          "description": "Individual workout days within a routine",
+          "fields": {
+            "id": "uuid primary key default gen_random_uuid()",
+            "routine_id": "uuid references routines(id) on delete cascade not null",
+            "day_name": "text not null (e.g., 'Push Day', 'Upper A')",
+            "day_order": "integer not null (1-7, position in routine)",
+            "scheduled_day": "text nullable (monday, tuesday, etc. - NULL means flexible/any day)",
+            "notes": "text nullable",
+            "created_at": "timestamptz default now()"
+          },
+          "indexes": ["routine_id", "day_order"],
+          "constraints": ["unique(routine_id, day_order)"],
+          "important_note": "scheduled_day is OPTIONAL. Users prefer flexible 'next workout' progression over rigid calendar locking. Default to NULL."
+        },
+
+        "routine_exercises": {
+          "description": "Exercises within each routine day, with full configuration",
+          "fields": {
+            "id": "uuid primary key default gen_random_uuid()",
+            "routine_day_id": "uuid references routine_days(id) on delete cascade not null",
+            "exercise_id": "uuid references exercise_library(id) not null",
+            "order_index": "integer not null",
+            "superset_group_id": "uuid nullable (groups exercises into supersets)",
+            "sets": "integer default 3",
+            "reps_min": "integer default 8",
+            "reps_max": "integer default 12",
+            "rest_seconds": "integer default 90",
+            "rpe_target": "numeric(3,1) nullable",
+            "tempo": "text nullable (e.g., '3-1-2-0')",
+            "notes": "text nullable",
+            "created_at": "timestamptz default now()"
+          },
+          "indexes": ["routine_day_id", "order_index", "superset_group_id"]
+        },
+
+        "exercise_library": {
+          "description": "Master exercise database with 100+ exercises",
+          "fields": {
+            "id": "uuid primary key default gen_random_uuid()",
+            "name": "text unique not null",
+            "muscle_target": "text not null (chest, back, shoulders, quadriceps, hamstrings, glutes, biceps, triceps, core, calves, forearms)",
+            "secondary_muscles": "text[] nullable",
+            "movement_pattern": "text not null (horizontal_push, vertical_push, horizontal_pull, vertical_pull, squat, hip_hinge, lunge, isolation, carry)",
+            "equipment": "text not null (barbell, dumbbell, cable, machine, bodyweight, kettlebell, bands, other)",
+            "description": "text nullable",
+            "instructions": "text[] nullable (step by step)",
+            "video_url": "text nullable",
+            "difficulty": "text default 'intermediate' (beginner, intermediate, advanced)",
+            "created_at": "timestamptz default now()"
+          },
+          "indexes": ["muscle_target", "movement_pattern", "equipment"],
+          "seed_requirement": "Minimum 100 exercises covering all muscle groups and patterns"
+        }
+      },
+
+      "rls_policies": [
+        "routines: Users can CRUD only their own routines (user_id = auth.uid())",
+        "routine_days: Access through routine ownership check",
+        "routine_exercises: Access through routine_day -> routine ownership check",
+        "exercise_library: SELECT for all authenticated users, INSERT/UPDATE/DELETE for admin only"
+      ]
+    },
+
+    "ui_pages_and_components": {
+      "routes": {
+        "/routines": "Landing page with all user routines",
+        "/routines/builder": "Full-page routine builder for new routines",
+        "/routines/[id]/edit": "Edit existing routine (same UI as builder, prefilled)"
+      },
+
+      "routines_landing_page": {
+        "path": "/routines",
+        "sections": {
+          "header": {
+            "title": "My Routines",
+            "subtitle": "Build and manage your workout programs",
+            "primary_cta": {
+              "text": "Create Routine",
+              "icon": "Plus",
+              "action": "Navigate to /routines/builder",
+              "style": "gradient emerald-to-cyan"
+            }
+          },
+
+          "tabs": {
+            "options": ["My Routines", "Templates"],
+            "default": "My Routines"
+          },
+
+          "my_routines_grid": {
+            "layout": "2-column grid on desktop, 1-column on mobile",
+            "card_content": {
+              "title": "Routine name",
+              "description": "Routine description (truncated 2 lines)",
+              "badges": [
+                "X exercises total",
+                "X days/week",
+                "Active (if is_active=true)"
+              ],
+              "actions": {
+                "activate": {
+                  "show_if": "is_active = false",
+                  "icon": "Play",
+                  "label": "Activate"
+                },
+                "edit": {
+                  "icon": "Pencil",
+                  "action": "Navigate to /routines/[id]/edit"
+                },
+                "duplicate": {
+                  "icon": "Copy",
+                  "action": "Clone routine with name 'Copy of X'"
+                },
+                "delete": {
+                  "icon": "Trash",
+                  "action": "Confirm dialog then delete",
+                  "style": "text-red-500"
+                }
+              }
+            },
+            "empty_state": {
+              "title": "No routines yet",
+              "description": "Create your first workout routine to get started",
+              "cta": "Create Your First Routine"
+            }
+          },
+
+          "templates_tab": {
+            "description": "Pre-built routine templates with AI and manual options",
+            "templates": [
+              {
+                "name": "5x5 Strength Program",
+                "description": "Classic strength building with compound lifts",
+                "days": 3,
+                "exercises": 5,
+                "badge": "Beginner Friendly"
+              },
+              {
+                "name": "Push Pull Legs (PPL)",
+                "description": "Popular 6-day hypertrophy split",
+                "days": 6,
+                "exercises": 18,
+                "badge": "Most Popular"
+              },
+              {
+                "name": "Upper Lower Split",
+                "description": "Balanced 4-day strength and size program",
+                "days": 4,
+                "exercises": 16,
+                "badge": "Intermediate"
+              },
+              {
+                "name": "Full Body 3x",
+                "description": "Efficient full body workouts 3 times per week",
+                "days": 3,
+                "exercises": 15,
+                "badge": "Time Efficient"
+              }
+            ],
+            "template_card_actions": {
+              "have_pat_create": {
+                "label": "Have Pat Create",
+                "icon": "Sparkles or Robot",
+                "action": "Navigate to Pat AI chat with template context",
+                "behavior": "Pat uses user profile, goals, and favorites to generate optimized routine"
+              },
+              "customize": {
+                "label": "Customize",
+                "icon": "Edit or Sliders",
+                "action": "Open builder pre-filled with template structure",
+                "prefill_logic": {
+                  "step_1": "Check if user has favorited exercises",
+                  "step_2_if_favorites": "Use favorites matching each day's target muscles",
+                  "step_2_if_no_favorites": "Use random exercises matching target muscles",
+                  "step_3": "User can modify everything before saving"
+                }
+              }
+            }
+          }
+        }
+      },
+
+      "routine_builder_page": {
+        "path": "/routines/builder",
+        "layout": "Full page, not modal. Desktop: 2-column (days on left, exercise config on right). Mobile: single column with collapsible sections.",
+
+        "header": {
+          "back_button": {
+            "icon": "ArrowLeft",
+            "action": "Navigate to /routines (with unsaved changes warning if dirty)"
+          },
+          "title": "Build Your Routine",
+          "subtitle": "Create a custom workout program",
+          "save_button": {
+            "text": "Save Routine",
+            "icon": "Save",
+            "position": "top-right",
+            "style": "gradient",
+            "disabled_if": "No routine name OR zero exercises"
+          }
+        },
+
+        "routine_info_section": {
+          "fields": {
+            "routine_name": {
+              "type": "text",
+              "label": "Routine Name",
+              "placeholder": "e.g., 12-Week Hypertrophy Program",
+              "required": true,
+              "max_length": 100
+            },
+            "routine_description": {
+              "type": "textarea",
+              "label": "Description (optional)",
+              "placeholder": "What's this routine for? Any special notes?",
+              "max_length": 500
+            },
+            "split_type": {
+              "type": "select",
+              "label": "Split Type",
+              "options": [
+                { "value": "ppl", "label": "Push Pull Legs" },
+                { "value": "upper_lower", "label": "Upper Lower" },
+                { "value": "full_body", "label": "Full Body" },
+                { "value": "bro_split", "label": "Bro Split (Body Part)" },
+                { "value": "custom", "label": "Custom" }
+              ],
+              "default": "custom"
+            }
+          }
+        },
+
+        "workout_days_section": {
+          "header": {
+            "title": "Workout Days",
+            "add_day_button": {
+              "text": "+ Add Day",
+              "action": "Create new day with name 'Day X'"
+            }
+          },
+
+          "day_tabs": {
+            "layout": "Horizontal scrollable tabs",
+            "each_tab": {
+              "content": "Day name (editable on double-click)",
+              "badge": "Exercise count for that day",
+              "context_menu_on_long_press": ["Rename", "Duplicate Day", "Delete Day"]
+            },
+            "empty_state_for_day": {
+              "message": "No exercises yet",
+              "cta_button": "Add Your First Exercise"
+            }
+          },
+
+          "exercise_list_for_selected_day": {
+            "layout": "Vertical list with drag handles",
+            "each_exercise_card": {
+              "structure": [
+                {
+                  "element": "drag_handle",
+                  "icon": "GripVertical",
+                  "position": "left edge",
+                  "behavior": "Drag to reorder"
+                },
+                {
+                  "element": "exercise_number_and_name",
+                  "format": "1. Bench Press",
+                  "style": "font-semibold"
+                },
+                {
+                  "element": "badges",
+                  "content": ["muscle_target badge", "movement_pattern badge"]
+                },
+                {
+                  "element": "config_summary",
+                  "format": "3 sets × 8-12 reps • 90s rest",
+                  "style": "text-sm text-muted"
+                },
+                {
+                  "element": "action_buttons",
+                  "position": "right side",
+                  "buttons": [
+                    { "icon": "Repeat", "tooltip": "Swap Exercise", "action": "open_substitute_modal" },
+                    { "icon": "Settings", "tooltip": "Configure", "action": "expand_config_panel" },
+                    { "icon": "X", "tooltip": "Remove", "action": "remove_with_confirm" }
+                  ]
+                }
+              ],
+
+              "expanded_config_panel": {
+                "trigger": "Tap exercise card or settings icon",
+                "fields_grid": {
+                  "layout": "3-column grid on desktop, 2-column on mobile",
+                  "fields": [
+                    { "label": "Sets", "type": "number", "min": 1, "max": 10 },
+                    { "label": "Min Reps", "type": "number", "min": 1, "max": 100 },
+                    { "label": "Max Reps", "type": "number", "min": 1, "max": 100 },
+                    { "label": "Rest (sec)", "type": "number", "min": 0, "max": 600, "step": 15 },
+                    { "label": "Target RPE", "type": "number", "min": 5, "max": 10, "step": 0.5 },
+                    { "label": "Tempo", "type": "text", "placeholder": "3-1-2-0" }
+                  ]
+                },
+                "notes_field": {
+                  "label": "Notes",
+                  "type": "textarea",
+                  "placeholder": "Any cues or reminders for this exercise"
+                }
+              },
+
+              "superset_indicator": {
+                "when": "exercise is part of superset_group_id",
+                "visual": "Colored vertical bar on left edge connecting grouped exercises",
+                "colors": ["emerald", "purple", "amber", "cyan"],
+                "label": "Superset A, Superset B, etc."
+              }
+            },
+
+            "add_exercise_button": {
+              "position": "Bottom of exercise list",
+              "text": "+ Add Exercise",
+              "icon": "Plus",
+              "style": "dashed border, full width",
+              "action": "Open exercise picker modal"
+            },
+
+            "create_superset_button": {
+              "show_when": "2+ exercises selected via checkbox",
+              "text": "Create Superset",
+              "icon": "Link",
+              "action": "Group selected exercises into superset_group_id"
+            }
+          }
+        },
+
+        "bottom_action_bar": {
+          "sticky": true,
+          "layout": "flex justify-between",
+          "buttons": {
+            "cancel": {
+              "text": "Cancel",
+              "variant": "outline",
+              "action": "Navigate to /routines with unsaved changes warning"
+            },
+            "save": {
+              "text": "Save Routine",
+              "variant": "gradient",
+              "icon": "Save",
+              "loading_text": "Saving...",
+              "disabled_states": ["No routine name", "Zero total exercises", "Currently saving"]
+            }
+          }
+        }
+      },
+
+      "exercise_picker_modal": {
+        "trigger": "Add Exercise button in routine builder",
+        "layout": "Full-screen modal on mobile, centered modal (max-w-2xl) on desktop",
+
+        "header": {
+          "title": "Choose Exercise",
+          "close_button": "X icon, top right"
+        },
+
+        "search_and_filters": {
+          "search_input": {
+            "icon": "Search",
+            "placeholder": "Search exercises...",
+            "filters_by": ["name", "muscle_target", "description"]
+          },
+          "filter_row": {
+            "layout": "Horizontal scroll on mobile, flex on desktop",
+            "filters": {
+              "muscle_group": {
+                "type": "select",
+                "options": ["All Muscles", "Chest", "Back", "Shoulders", "Quadriceps", "Hamstrings", "Glutes", "Biceps", "Triceps", "Core", "Calves", "Forearms"]
+              },
+              "movement_pattern": {
+                "type": "select",
+                "options": ["All Patterns", "Horizontal Push", "Vertical Push", "Horizontal Pull", "Vertical Pull", "Squat", "Hip Hinge", "Lunge", "Isolation", "Carry"]
+              },
+              "equipment": {
+                "type": "select",
+                "options": ["All Equipment", "Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight", "Kettlebell", "Bands"]
+              }
+            }
+          }
+        },
+
+        "exercise_list": {
+          "layout": "Scrollable list, max-height 60vh",
+          "each_item": {
+            "content": [
+              { "element": "name", "style": "font-semibold" },
+              { "element": "description", "style": "text-sm text-muted, truncate 1 line" },
+              { "element": "badges", "content": ["muscle_target", "equipment"] }
+            ],
+            "action_button": {
+              "if_not_already_added": { "text": "Add", "icon": "Plus", "style": "primary" },
+              "if_already_added": { "text": "Added", "icon": "Check", "style": "disabled", "disabled": true }
+            }
+          },
+          "empty_state": "No exercises match your filters",
+          "results_count": "Showing X of Y exercises"
+        },
+
+        "behavior": {
+          "on_add_exercise": [
+            "Add exercise to current day with default config (3 sets, 8-12 reps, 90s rest)",
+            "Show toast: 'Added [Exercise Name]'",
+            "Keep modal open for adding more exercises",
+            "Close button or tap outside to dismiss"
+          ]
+        }
+      },
+
+      "exercise_substitution_modal": {
+        "trigger": "Swap button on any exercise card",
+        "layout": "Same as exercise picker, but filtered",
+
+        "header": {
+          "title": "Swap Exercise",
+          "subtitle": "Replace [Current Exercise Name]"
+        },
+
+        "smart_suggestions": {
+          "description": "Pre-filtered to show exercises targeting same muscle group",
+          "sections": [
+            {
+              "title": "Best Matches",
+              "filter": "Same muscle_target AND same movement_pattern"
+            },
+            {
+              "title": "Similar Options",
+              "filter": "Same muscle_target, different pattern or equipment"
+            },
+            {
+              "title": "All Exercises",
+              "filter": "Unfiltered, manual search"
+            }
+          ]
+        },
+
+        "behavior": {
+          "on_select": [
+            "Replace exercise in routine_exercises",
+            "Preserve sets, reps, rest, notes from original",
+            "Close modal",
+            "Show toast: 'Swapped to [New Exercise Name]'"
+          ]
+        }
+      }
+    },
+
+    "state_management": {
+      "builder_state": {
+        "routine": {
+          "name": "string",
+          "description": "string",
+          "split_type": "string"
+        },
+        "days": [
+          {
+            "id": "temp_uuid or real uuid",
+            "name": "string",
+            "order": "number",
+            "exercises": [
+              {
+                "id": "string",
+                "exercise_id": "uuid from exercise_library",
+                "name": "string (denormalized for display)",
+                "muscle_target": "string",
+                "movement_pattern": "string",
+                "superset_group_id": "uuid or null",
+                "sets": "number",
+                "reps_min": "number",
+                "reps_max": "number",
+                "rest_seconds": "number",
+                "rpe_target": "number or null",
+                "tempo": "string or null",
+                "notes": "string"
+              }
+            ]
+          }
+        ],
+        "selected_day_index": "number",
+        "selected_exercise_ids": "string[] (for superset creation)",
+        "is_dirty": "boolean",
+        "is_saving": "boolean"
+      }
+    },
+
+    "save_flow": {
+      "validation": [
+        { "check": "routine.name is not empty", "error": "Please enter a routine name" },
+        { "check": "days.length > 0", "error": "Add at least one workout day" },
+        { "check": "total exercises > 0", "error": "Add at least one exercise" }
+      ],
+
+      "database_operations": {
+        "order": [
+          "1. Upsert routines row",
+          "2. Delete existing routine_days for this routine (if editing)",
+          "3. Insert routine_days rows",
+          "4. Delete existing routine_exercises for these days (if editing)",
+          "5. Insert routine_exercises rows with order_index"
+        ],
+        "transaction": "Wrap all operations in a transaction for atomicity"
+      },
+
+      "success": {
+        "toast": "'[Routine Name]' saved successfully",
+        "redirect": "/routines"
+      },
+
+      "error": {
+        "toast": "Failed to save routine. Please try again.",
+        "action": "Stay on builder page, preserve state"
+      }
+    },
+
+    "integration_with_sessions": {
+      "start_workout_from_routine": {
+        "flow": [
+          "User activates a routine",
+          "Dashboard 'Next Mission' shows next scheduled day from active routine",
+          "User taps 'Start Workout'",
+          "Session is created with exercises pre-populated from routine_exercises",
+          "User logs actual sets/reps/weights during session",
+          "Session data saved separately in sessions and exercise_sets tables"
+        ],
+        "key_principle": "Routine = prescription/template. Session = actual performance."
+      }
+    },
+
+    "accessibility_requirements": {
+      "contrast": {
+        "all_inputs": "Must have light text on dark backgrounds (text-white or text-zinc-100)",
+        "placeholders": "Use text-zinc-400 or text-zinc-500 for visibility",
+        "badges": "Ensure badge text contrasts with badge background"
+      },
+      "touch_targets": {
+        "minimum_size": "44x44 pixels for all interactive elements",
+        "drag_handles": "Large enough to grab easily on mobile"
+      },
+      "keyboard_navigation": {
+        "tab_order": "Logical flow through form fields",
+        "escape": "Close modals",
+        "enter": "Submit forms where appropriate"
+      }
+    },
+
+    "exercise_library_seed": {
+      "requirement": "Seed database with 100+ exercises covering all muscle groups",
+      "categories": {
+        "chest": ["Barbell Bench Press", "Incline Dumbbell Press", "Cable Fly", "Push-Up", "Dumbbell Fly", "Machine Chest Press", "Decline Bench Press", "Dips (Chest Focus)"],
+        "back": ["Barbell Row", "Lat Pulldown", "Seated Cable Row", "Pull-Up", "Dumbbell Row", "T-Bar Row", "Face Pull", "Deadlift", "Rack Pull"],
+        "shoulders": ["Overhead Press", "Lateral Raise", "Front Raise", "Rear Delt Fly", "Arnold Press", "Upright Row", "Shrugs", "Cable Lateral Raise"],
+        "quadriceps": ["Barbell Squat", "Leg Press", "Leg Extension", "Front Squat", "Hack Squat", "Bulgarian Split Squat", "Goblet Squat", "Lunges"],
+        "hamstrings": ["Romanian Deadlift", "Lying Leg Curl", "Seated Leg Curl", "Good Morning", "Nordic Curl", "Glute Ham Raise"],
+        "glutes": ["Hip Thrust", "Cable Kickback", "Glute Bridge", "Step-Up", "Sumo Deadlift", "Cable Pull-Through"],
+        "biceps": ["Barbell Curl", "Dumbbell Curl", "Hammer Curl", "Preacher Curl", "Cable Curl", "Incline Curl", "Concentration Curl"],
+        "triceps": ["Tricep Pushdown", "Overhead Tricep Extension", "Skull Crusher", "Close-Grip Bench Press", "Dips (Tricep Focus)", "Kickback"],
+        "core": ["Plank", "Hanging Leg Raise", "Cable Crunch", "Ab Wheel Rollout", "Russian Twist", "Dead Bug", "Bird Dog", "Pallof Press"],
+        "calves": ["Standing Calf Raise", "Seated Calf Raise", "Calf Press on Leg Press"]
+      },
+      "each_exercise_needs": ["name", "muscle_target", "movement_pattern", "equipment", "description"]
+    }
+  }
+}
