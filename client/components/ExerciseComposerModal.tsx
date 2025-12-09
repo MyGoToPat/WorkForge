@@ -36,6 +36,16 @@ const MUSCLE_GROUPS = [
   "Core",
 ];
 
+const EQUIPMENT_FILTERS = [
+  "All",
+  "Barbell",
+  "Dumbbell",
+  "Cable",
+  "Machine",
+  "Bodyweight",
+  "Kettlebell",
+];
+
 interface ExerciseConfig {
   sets: number;
   repsMin: number;
@@ -96,6 +106,7 @@ export function ExerciseComposerModal({
   const [selectedMuscle, setSelectedMuscle] = useState(
     filterMuscle || "All"
   );
+  const [selectedEquipment, setSelectedEquipment] = useState("All");
 
   const { data: exercises = [] } = useQuery<Exercise[]>({
     queryKey: ["/api/exercises"],
@@ -113,6 +124,7 @@ export function ExerciseComposerModal({
       setConfig({ ...DEFAULT_CONFIG, ...initialConfig });
       setSelectedExercise(initialExercise);
       setSearchQuery("");
+      setSelectedEquipment("All");
       if (filterMuscle) {
         setSelectedMuscle(filterMuscle);
       }
@@ -127,7 +139,10 @@ export function ExerciseComposerModal({
     const matchesMuscle =
       selectedMuscle === "All" ||
       ex.muscleTarget.toLowerCase() === selectedMuscle.toLowerCase();
-    return matchesSearch && matchesMuscle;
+    const matchesEquipment =
+      selectedEquipment === "All" ||
+      (ex.equipment && ex.equipment === selectedEquipment);
+    return matchesSearch && matchesMuscle && matchesEquipment;
   });
 
   const sortedExercises = [...filteredExercises].sort((a, b) => {
@@ -431,6 +446,35 @@ export function ExerciseComposerModal({
             ))}
           </ScrollView>
 
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.equipmentFilters}
+            contentContainerStyle={styles.equipmentFiltersContent}
+          >
+            {EQUIPMENT_FILTERS.map((equipment) => (
+              <Pressable
+                key={equipment}
+                onPress={() => setSelectedEquipment(equipment)}
+                style={[
+                  styles.equipmentChip,
+                  selectedEquipment === equipment && styles.equipmentChipActive,
+                ]}
+              >
+                <ThemedText
+                  type="small"
+                  style={
+                    selectedEquipment === equipment
+                      ? { color: Colors.dark.primary }
+                      : { color: theme.textSecondary }
+                  }
+                >
+                  {equipment}
+                </ThemedText>
+              </Pressable>
+            ))}
+          </ScrollView>
+
           <View style={styles.exerciseList}>
             {sortedExercises.map((exercise) => (
               <Pressable
@@ -679,6 +723,26 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   muscleChipActive: {
+    borderColor: Colors.dark.primary,
+    backgroundColor: Colors.dark.primary + "20",
+  },
+  equipmentFilters: {
+    maxHeight: 44,
+    marginBottom: Spacing.md,
+  },
+  equipmentFiltersContent: {
+    paddingHorizontal: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  equipmentChip: {
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.full,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  equipmentChipActive: {
     borderColor: Colors.dark.primary,
     backgroundColor: Colors.dark.primary + "20",
   },
