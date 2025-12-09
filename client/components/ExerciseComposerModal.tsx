@@ -50,6 +50,9 @@ interface ExerciseConfig {
   restSeconds: number;
   rpeTarget: number | null;
   notes: string;
+  durationSeconds?: number;
+  distanceMeters?: number;
+  isCardio?: boolean;
 }
 
 interface ExerciseComposerResult {
@@ -75,6 +78,22 @@ const DEFAULT_CONFIG: ExerciseConfig = {
   restSeconds: 90,
   rpeTarget: null,
   notes: "",
+  durationSeconds: 1800,
+  distanceMeters: undefined,
+  isCardio: false,
+};
+
+const formatDuration = (seconds: number): string => {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return secs > 0 ? `${mins}m ${secs}s` : `${mins} min`;
+};
+
+const formatDistance = (meters: number): string => {
+  if (meters >= 1000) {
+    return `${(meters / 1000).toFixed(1)} km`;
+  }
+  return `${meters} m`;
 };
 
 export function ExerciseComposerModal({
@@ -154,11 +173,27 @@ export function ExerciseComposerModal({
     setConfig((prev) => ({ ...prev, ...updates }));
   };
 
+  const isCardioExercise = (exercise: Exercise | null): boolean => {
+    return exercise?.exerciseType === 'cardio';
+  };
+
   const handleSelectExercise = (exercise: Exercise) => {
+    const isCardio = isCardioExercise(exercise);
     if (mode === "edit") {
       setSelectedExercise(exercise);
+      if (isCardio) {
+        updateConfig({ 
+          isCardio: true, 
+          durationSeconds: exercise.defaultDurationSeconds || 1800 
+        });
+      } else {
+        updateConfig({ isCardio: false });
+      }
     } else {
-      onConfirm({ exercise, config });
+      const finalConfig = isCardio 
+        ? { ...config, isCardio: true, durationSeconds: exercise.defaultDurationSeconds || config.durationSeconds }
+        : { ...config, isCardio: false };
+      onConfirm({ exercise, config: finalConfig });
       onClose();
     }
   };
@@ -219,127 +254,205 @@ export function ExerciseComposerModal({
           <View style={styles.configSection}>
             {mode === "edit" && selectedExercise ? (
               <View style={styles.selectedExerciseHeader}>
-                <ThemedText type="h4">{selectedExercise.name}</ThemedText>
+                <View style={styles.exerciseHeaderRow}>
+                  <ThemedText type="h4">{selectedExercise.name}</ThemedText>
+                  {isCardioExercise(selectedExercise) ? (
+                    <View style={styles.cardioTag}>
+                      <Feather name="heart" size={12} color={Colors.dark.danger} />
+                      <ThemedText type="small" style={{ color: Colors.dark.danger, marginLeft: 4 }}>
+                        Cardio
+                      </ThemedText>
+                    </View>
+                  ) : null}
+                </View>
                 <ThemedText type="small" style={{ color: theme.textSecondary }}>
                   {selectedExercise.muscleTarget}
                 </ThemedText>
               </View>
             ) : null}
 
-            <View style={styles.configRow}>
-              <View style={styles.configField}>
-                <ThemedText type="small" style={styles.configLabel}>
-                  Sets
-                </ThemedText>
-                <View style={styles.numberInput}>
-                  <Pressable
-                    onPress={() =>
-                      updateConfig({ sets: Math.max(1, config.sets - 1) })
-                    }
-                    style={styles.numberButton}
-                  >
-                    <Feather name="minus" size={18} color={theme.text} />
-                  </Pressable>
-                  <ThemedText type="h4" style={styles.numberValue}>
-                    {config.sets}
-                  </ThemedText>
-                  <Pressable
-                    onPress={() => updateConfig({ sets: config.sets + 1 })}
-                    style={styles.numberButton}
-                  >
-                    <Feather name="plus" size={18} color={theme.text} />
-                  </Pressable>
-                </View>
-              </View>
-
-              <View style={styles.configField}>
-                <ThemedText type="small" style={styles.configLabel}>
-                  Rep Range
-                </ThemedText>
-                <View style={styles.repRangeRow}>
-                  <View style={styles.numberInputSmall}>
-                    <Pressable
-                      onPress={() =>
-                        updateConfig({
-                          repsMin: Math.max(1, config.repsMin - 1),
-                        })
-                      }
-                      style={styles.numberButtonSmall}
-                    >
-                      <Feather name="minus" size={14} color={theme.text} />
-                    </Pressable>
-                    <ThemedText type="body" style={styles.numberValueSmall}>
-                      {config.repsMin}
+            {config.isCardio || (mode === "edit" && isCardioExercise(selectedExercise)) ? (
+              <>
+                <View style={styles.configRow}>
+                  <View style={styles.configField}>
+                    <ThemedText type="small" style={styles.configLabel}>
+                      Duration
                     </ThemedText>
-                    <Pressable
-                      onPress={() =>
-                        updateConfig({
-                          repsMin: Math.min(config.repsMax, config.repsMin + 1),
-                        })
-                      }
-                      style={styles.numberButtonSmall}
-                    >
-                      <Feather name="plus" size={14} color={theme.text} />
-                    </Pressable>
-                  </View>
-                  <ThemedText type="body" style={styles.repRangeDash}>
-                    -
-                  </ThemedText>
-                  <View style={styles.numberInputSmall}>
-                    <Pressable
-                      onPress={() =>
-                        updateConfig({
-                          repsMax: Math.max(config.repsMin, config.repsMax - 1),
-                        })
-                      }
-                      style={styles.numberButtonSmall}
-                    >
-                      <Feather name="minus" size={14} color={theme.text} />
-                    </Pressable>
-                    <ThemedText type="body" style={styles.numberValueSmall}>
-                      {config.repsMax}
-                    </ThemedText>
-                    <Pressable
-                      onPress={() =>
-                        updateConfig({ repsMax: config.repsMax + 1 })
-                      }
-                      style={styles.numberButtonSmall}
-                    >
-                      <Feather name="plus" size={14} color={theme.text} />
-                    </Pressable>
+                    <View style={styles.durationOptions}>
+                      {[900, 1800, 2700, 3600].map((seconds) => (
+                        <Pressable
+                          key={seconds}
+                          onPress={() => updateConfig({ durationSeconds: seconds })}
+                          style={[
+                            styles.durationOption,
+                            config.durationSeconds === seconds && styles.durationOptionActive,
+                          ]}
+                        >
+                          <ThemedText
+                            type="small"
+                            style={
+                              config.durationSeconds === seconds
+                                ? { color: Colors.dark.primary }
+                                : undefined
+                            }
+                          >
+                            {formatDuration(seconds)}
+                          </ThemedText>
+                        </Pressable>
+                      ))}
+                    </View>
                   </View>
                 </View>
-              </View>
-            </View>
 
-            <View style={styles.configFieldFull}>
-              <ThemedText type="small" style={styles.configLabel}>
-                Rest (seconds)
-              </ThemedText>
-              <View style={styles.restOptions}>
-                {[60, 90, 120, 180].map((seconds) => (
-                  <Pressable
-                    key={seconds}
-                    onPress={() => updateConfig({ restSeconds: seconds })}
-                    style={[
-                      styles.restOption,
-                      config.restSeconds === seconds && styles.restOptionActive,
-                    ]}
-                  >
-                    <ThemedText
-                      type="small"
-                      style={
-                        config.restSeconds === seconds
-                          ? { color: Colors.dark.primary }
-                          : undefined
-                      }
-                    >
-                      {seconds}s
+                {selectedExercise?.tracksDistance ? (
+                  <View style={styles.configFieldFull}>
+                    <ThemedText type="small" style={styles.configLabel}>
+                      Target Distance
                     </ThemedText>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
+                    <View style={styles.distanceOptions}>
+                      {[1000, 3000, 5000, 10000].map((meters) => (
+                        <Pressable
+                          key={meters}
+                          onPress={() => updateConfig({ distanceMeters: meters })}
+                          style={[
+                            styles.distanceOption,
+                            config.distanceMeters === meters && styles.distanceOptionActive,
+                          ]}
+                        >
+                          <ThemedText
+                            type="small"
+                            style={
+                              config.distanceMeters === meters
+                                ? { color: Colors.dark.primary }
+                                : undefined
+                            }
+                          >
+                            {formatDistance(meters)}
+                          </ThemedText>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <View style={styles.configRow}>
+                  <View style={styles.configField}>
+                    <ThemedText type="small" style={styles.configLabel}>
+                      Sets
+                    </ThemedText>
+                    <View style={styles.numberInput}>
+                      <Pressable
+                        onPress={() =>
+                          updateConfig({ sets: Math.max(1, config.sets - 1) })
+                        }
+                        style={styles.numberButton}
+                      >
+                        <Feather name="minus" size={18} color={theme.text} />
+                      </Pressable>
+                      <ThemedText type="h4" style={styles.numberValue}>
+                        {config.sets}
+                      </ThemedText>
+                      <Pressable
+                        onPress={() => updateConfig({ sets: config.sets + 1 })}
+                        style={styles.numberButton}
+                      >
+                        <Feather name="plus" size={18} color={theme.text} />
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  <View style={styles.configField}>
+                    <ThemedText type="small" style={styles.configLabel}>
+                      Rep Range
+                    </ThemedText>
+                    <View style={styles.repRangeRow}>
+                      <View style={styles.numberInputSmall}>
+                        <Pressable
+                          onPress={() =>
+                            updateConfig({
+                              repsMin: Math.max(1, config.repsMin - 1),
+                            })
+                          }
+                          style={styles.numberButtonSmall}
+                        >
+                          <Feather name="minus" size={14} color={theme.text} />
+                        </Pressable>
+                        <ThemedText type="body" style={styles.numberValueSmall}>
+                          {config.repsMin}
+                        </ThemedText>
+                        <Pressable
+                          onPress={() =>
+                            updateConfig({
+                              repsMin: Math.min(config.repsMax, config.repsMin + 1),
+                            })
+                          }
+                          style={styles.numberButtonSmall}
+                        >
+                          <Feather name="plus" size={14} color={theme.text} />
+                        </Pressable>
+                      </View>
+                      <ThemedText type="body" style={styles.repRangeDash}>
+                        -
+                      </ThemedText>
+                      <View style={styles.numberInputSmall}>
+                        <Pressable
+                          onPress={() =>
+                            updateConfig({
+                              repsMax: Math.max(config.repsMin, config.repsMax - 1),
+                            })
+                          }
+                          style={styles.numberButtonSmall}
+                        >
+                          <Feather name="minus" size={14} color={theme.text} />
+                        </Pressable>
+                        <ThemedText type="body" style={styles.numberValueSmall}>
+                          {config.repsMax}
+                        </ThemedText>
+                        <Pressable
+                          onPress={() =>
+                            updateConfig({ repsMax: config.repsMax + 1 })
+                          }
+                          style={styles.numberButtonSmall}
+                        >
+                          <Feather name="plus" size={14} color={theme.text} />
+                        </Pressable>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.configFieldFull}>
+                  <ThemedText type="small" style={styles.configLabel}>
+                    Rest (seconds)
+                  </ThemedText>
+                  <View style={styles.restOptions}>
+                    {[60, 90, 120, 180].map((seconds) => (
+                      <Pressable
+                        key={seconds}
+                        onPress={() => updateConfig({ restSeconds: seconds })}
+                        style={[
+                          styles.restOption,
+                          config.restSeconds === seconds && styles.restOptionActive,
+                        ]}
+                      >
+                        <ThemedText
+                          type="small"
+                          style={
+                            config.restSeconds === seconds
+                              ? { color: Colors.dark.primary }
+                              : undefined
+                          }
+                        >
+                          {seconds}s
+                        </ThemedText>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              </>
+            )}
 
             <View style={styles.configFieldFull}>
               <ThemedText type="small" style={styles.configLabel}>
@@ -348,7 +461,7 @@ export function ExerciseComposerModal({
               <TextInput
                 value={config.notes}
                 onChangeText={(text) => updateConfig({ notes: text })}
-                placeholder="Add notes (e.g., 'use slow eccentric')"
+                placeholder={config.isCardio ? "Add notes (e.g., 'zone 2 pace')" : "Add notes (e.g., 'use slow eccentric')"}
                 placeholderTextColor={theme.textSecondary}
                 style={[
                   styles.notesInput,
@@ -617,6 +730,54 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   restOptionActive: {
+    borderColor: Colors.dark.primary,
+    backgroundColor: Colors.dark.primary + "20",
+  },
+  exerciseHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  cardioTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    backgroundColor: Colors.dark.danger + "20",
+    borderRadius: BorderRadius.sm,
+  },
+  durationOptions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+  },
+  durationOption: {
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  durationOptionActive: {
+    borderColor: Colors.dark.primary,
+    backgroundColor: Colors.dark.primary + "20",
+  },
+  distanceOptions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+    marginTop: Spacing.md,
+  },
+  distanceOption: {
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  distanceOptionActive: {
     borderColor: Colors.dark.primary,
     backgroundColor: Colors.dark.primary + "20",
   },

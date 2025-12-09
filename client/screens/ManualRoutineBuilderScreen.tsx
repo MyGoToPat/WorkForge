@@ -70,7 +70,22 @@ interface RoutineExercise {
   notes: string;
   supersetGroupId: string | null;
   isSelected: boolean;
+  isCardio?: boolean;
+  durationSeconds?: number;
+  distanceMeters?: number;
 }
+
+const formatDuration = (seconds: number): string => {
+  const mins = Math.floor(seconds / 60);
+  return `${mins} min`;
+};
+
+const formatDistance = (meters: number): string => {
+  if (meters >= 1000) {
+    return `${(meters / 1000).toFixed(1)} km`;
+  }
+  return `${meters} m`;
+};
 
 const DEFAULT_SETS = 3;
 const DEFAULT_REPS_MIN = 8;
@@ -331,9 +346,10 @@ export default function ManualRoutineBuilderScreen() {
 
   const handleComposerConfirm = (result: { 
     exercise: Exercise; 
-    config: { sets: number; repsMin: number; repsMax: number; restSeconds: number; rpeTarget: number | null; notes: string }
+    config: { sets: number; repsMin: number; repsMax: number; restSeconds: number; rpeTarget: number | null; notes: string; isCardio?: boolean; durationSeconds?: number; distanceMeters?: number }
   }) => {
     const { exercise, config } = result;
+    const isCardio = config.isCardio || exercise.exerciseType === 'cardio';
     
     if (composerMode === "edit" && selectedExercise) {
       const newDays = [...days];
@@ -352,6 +368,9 @@ export default function ManualRoutineBuilderScreen() {
           restSeconds: config.restSeconds,
           rpeTarget: config.rpeTarget,
           notes: config.notes,
+          isCardio,
+          durationSeconds: config.durationSeconds,
+          distanceMeters: config.distanceMeters,
         };
         setDays(newDays);
       }
@@ -369,6 +388,9 @@ export default function ManualRoutineBuilderScreen() {
         notes: config.notes,
         supersetGroupId: exerciseToReplace.supersetGroupId,
         isSelected: false,
+        isCardio,
+        durationSeconds: config.durationSeconds,
+        distanceMeters: config.distanceMeters,
       };
       const newDays = [...days];
       const dayExercises = newDays[selectedDayIndex].exercises;
@@ -393,6 +415,9 @@ export default function ManualRoutineBuilderScreen() {
         notes: config.notes,
         supersetGroupId: null,
         isSelected: false,
+        isCardio,
+        durationSeconds: config.durationSeconds,
+        distanceMeters: config.distanceMeters,
       };
       const newDays = [...days];
       newDays[selectedDayIndex].exercises.push(newExercise);
@@ -850,11 +875,27 @@ function DraggableExerciseCard({
         </View>
 
         <Pressable onPress={onPress} style={styles.exerciseInfo}>
-          <ThemedText type="body" numberOfLines={1}>
-            {exercise.exerciseName}
-          </ThemedText>
+          <View style={styles.exerciseNameRow}>
+            <ThemedText type="body" numberOfLines={1} style={styles.exerciseNameText}>
+              {exercise.exerciseName}
+            </ThemedText>
+            {exercise.isCardio ? (
+              <View style={styles.cardioTag}>
+                <Feather name="heart" size={10} color={Colors.dark.danger} />
+              </View>
+            ) : null}
+          </View>
           <ThemedText type="small" style={styles.exerciseMeta}>
-            {exercise.sets} sets x {exercise.repsMin}-{exercise.repsMax} reps | {exercise.restSeconds}s rest{exercise.rpeTarget ? ` | RPE ${exercise.rpeTarget}` : ""}
+            {exercise.isCardio ? (
+              <>
+                {exercise.durationSeconds ? formatDuration(exercise.durationSeconds) : "30 min"}
+                {exercise.distanceMeters ? ` | ${formatDistance(exercise.distanceMeters)}` : ""}
+              </>
+            ) : (
+              <>
+                {exercise.sets} sets x {exercise.repsMin}-{exercise.repsMax} reps | {exercise.restSeconds}s rest{exercise.rpeTarget ? ` | RPE ${exercise.rpeTarget}` : ""}
+              </>
+            )}
           </ThemedText>
           {exercise.notes ? (
             <ThemedText type="small" style={styles.exerciseNotes} numberOfLines={1}>
@@ -1048,6 +1089,20 @@ const styles = StyleSheet.create({
   },
   exerciseInfo: {
     flex: 1,
+  },
+  exerciseNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  exerciseNameText: {
+    flex: 1,
+  },
+  cardioTag: {
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 2,
+    backgroundColor: Colors.dark.danger + "20",
+    borderRadius: BorderRadius.xs,
   },
   exerciseMeta: {
     opacity: 0.6,
