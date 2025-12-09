@@ -1,0 +1,412 @@
+# Exercise Library Gap Analysis & Replit Instructions
+
+## Summary
+Based on comprehensive research of top fitness apps (Hevy, Strong, JEFIT, Fitbod) and fitness resources (Muscle & Strength, Men's Health, Gym Shark, ExRx), here are **73 missing exercises** to add to your app's library.
+
+---
+
+## CHEST - Currently 13, Add 11 = 24 Total
+
+### Currently In App ✓
+| Exercise | Equipment |
+|----------|-----------|
+| Barbell Bench Press | Barbell |
+| Incline Barbell Press | Barbell |
+| Decline Barbell Press | Barbell |
+| Dumbbell Bench Press | Dumbbell |
+| Incline Dumbbell Press | Dumbbell |
+| Dumbbell Fly | Dumbbell |
+| Cable Fly | Cable |
+| Low-to-High Cable Fly | Cable |
+| High-to-Low Cable Fly | Cable |
+| Machine Chest Press | Machine |
+| Pec Deck Machine | Machine |
+| Chest Dip | Bodyweight |
+| Push-Up | Bodyweight |
+
+### ❌ MISSING - Add These:
+| Exercise | Equipment | Primary Muscles | Notes |
+|----------|-----------|-----------------|-------|
+| Decline Dumbbell Press | Dumbbell | Lower chest | Common variation |
+| Incline Dumbbell Fly | Dumbbell | Upper chest | Hit upper pecs from stretch |
+| Decline Dumbbell Fly | Dumbbell | Lower chest | Full chest coverage |
+| Dumbbell Pullover | Dumbbell | Chest, Lats | Classic mass builder |
+| Close Grip Dumbbell Press | Dumbbell | Inner chest | A.k.a. Crush Press |
+| Single Arm Cable Press | Cable | Chest | Unilateral option |
+| Cable Crossover | Cable | Chest | Standing crossover |
+| Incline Machine Press | Machine | Upper chest | Machine variation |
+| Decline Machine Press | Machine | Lower chest | Machine variation |
+| Wide Push-Up | Bodyweight | Chest | Wider emphasis |
+| Incline Push-Up | Bodyweight | Lower chest | Feet elevated |
+
+---
+
+## BACK - Currently 15, Add 12 = 27 Total
+
+### Currently In App ✓
+| Exercise | Equipment |
+|----------|-----------|
+| Barbell Row | Barbell |
+| Pendlay Row | Barbell |
+| T-Bar Row | Barbell |
+| Meadows Row | Barbell |
+| Conventional Deadlift | Barbell |
+| Dumbbell Row | Dumbbell |
+| Seated Cable Row | Cable |
+| Lat Pulldown | Cable |
+| Wide Grip Lat Pulldown | Cable |
+| Close Grip Lat Pulldown | Cable |
+| Straight Arm Pulldown | Cable |
+| Face Pull | Cable |
+| Machine Row | Machine |
+| Pull-Up | Bodyweight |
+| Chin-Up | Bodyweight |
+
+### ❌ MISSING - Add These:
+| Exercise | Equipment | Primary Muscles | Notes |
+|----------|-----------|-----------------|-------|
+| Rack Pull | Barbell | Upper back, Traps | Partial deadlift |
+| Landmine Row | Barbell | Lats, Rhomboids | Unique angle |
+| Single Arm Dumbbell Row | Dumbbell | Lats | One arm variation |
+| Chest Supported Row | Dumbbell | Mid back | Strict form |
+| Reverse Grip Lat Pulldown | Cable | Lats, Biceps | Underhand grip |
+| Single Arm Lat Pulldown | Cable | Lats | Unilateral |
+| Kneeling Lat Pulldown | Cable | Lats | Greater ROM |
+| Cable Pullover | Cable | Lats | Isolation |
+| Single Arm Cable Row | Cable | Lats | Unilateral |
+| Lat Pulldown Machine | Machine | Lats | Plate loaded |
+| Back Extension | Machine | Erector Spinae | Hyperextension |
+| Inverted Row | Bodyweight | Mid back | Body rows |
+
+---
+
+## SHOULDERS - Currently 11, Add 11 = 22 Total
+
+### Currently In App ✓
+| Exercise | Equipment |
+|----------|-----------|
+| Overhead Press | Barbell |
+| Upright Row | Barbell |
+| Push Press | Barbell |
+| Seated Dumbbell Press | Dumbbell |
+| Arnold Press | Dumbbell |
+| Lateral Raise | Dumbbell |
+| Front Raise | Dumbbell |
+| Rear Delt Fly | Dumbbell |
+| Cable Lateral Raise | Cable |
+| Machine Shoulder Press | Machine |
+| Reverse Pec Deck | Machine |
+
+### ❌ MISSING - Add These:
+| Exercise | Equipment | Primary Muscles | Notes |
+|----------|-----------|-----------------|-------|
+| Behind the Neck Press | Barbell | All deltoids | Advanced |
+| Barbell Shrug | Barbell | Traps | Heavy trap builder |
+| Standing Dumbbell Press | Dumbbell | All deltoids | Standing variation |
+| Dumbbell Shrug | Dumbbell | Traps | Trap builder |
+| Seated Lateral Raise | Dumbbell | Side delts | Strict form |
+| Bent Over Rear Delt Fly | Dumbbell | Rear delts | Strict variation |
+| Cable Front Raise | Cable | Front delts | Constant tension |
+| Cable Rear Delt Fly | Cable | Rear delts | Cable variation |
+| Cable Face Pull | Cable | Rear delts | Already have Face Pull |
+| Cable Upright Row | Cable | Side delts, Traps | Cable variation |
+| Lateral Raise Machine | Machine | Side delts | Machine version |
+
+---
+
+## LEGS - Currently 28, Add 12 = 40 Total
+
+### Currently In App ✓
+All 28 current exercises (Barbell Back Squat, Front Squat, RDL, etc.)
+
+### ❌ MISSING - Add These:
+| Exercise | Equipment | Primary Muscles | Notes |
+|----------|-----------|-----------------|-------|
+| Zercher Squat | Barbell | Quads, Core | Bar in elbow crease |
+| Barbell Lunge | Barbell | Quads, Glutes | Walking or stationary |
+| Barbell Calf Raise | Barbell | Calves | Heavy calf work |
+| Dumbbell Squat | Dumbbell | Quads | Basic squat |
+| Dumbbell Sumo Squat | Dumbbell | Adductors, Glutes | Wide stance |
+| Lateral Lunge | Dumbbell | Adductors | Side lunge |
+| Reverse Lunge | Dumbbell | Quads, Glutes | Step back variation |
+| Single Leg Deadlift | Dumbbell | Hamstrings | Balance + strength |
+| Cable Kickback | Cable | Glutes | Glute isolation |
+| Adductor Machine | Machine | Adductors | Inner thigh |
+| Abductor Machine | Machine | Abductors | Outer thigh |
+| Pistol Squat | Bodyweight | Quads | Single leg advanced |
+
+---
+
+## ARMS - Currently 18, Add 16 = 34 Total
+
+### BICEPS - Currently 9, Add 8
+
+### Currently In App ✓
+Barbell Curl, EZ Bar Curl, Preacher Curl, Dumbbell Curl, Hammer Curl, Incline Dumbbell Curl, Concentration Curl, Spider Curl, Cable Curl
+
+### ❌ MISSING Biceps - Add These:
+| Exercise | Equipment | Primary Muscles | Notes |
+|----------|-----------|-----------------|-------|
+| Drag Curl | Barbell | Biceps long head | Elbows stay back |
+| Reverse Curl | Barbell | Brachioradialis | Overhand grip |
+| Zottman Curl | Dumbbell | Biceps + Forearms | Rotate at top |
+| Cross Body Curl | Dumbbell | Biceps | Across body |
+| Rope Hammer Curl | Cable | Brachialis | Rope attachment |
+| Cable Preacher Curl | Cable | Biceps | Machine variation |
+| Preacher Curl Machine | Machine | Biceps | Fixed path |
+| Chin-Up (Close Grip) | Bodyweight | Biceps | Arms exercise |
+
+### TRICEPS - Currently 9, Add 8
+
+### Currently In App ✓
+Skull Crusher, Close Grip Bench Press, Overhead Tricep Extension, Dumbbell Kickback, Tricep Pushdown, Rope Pushdown, Cable Overhead Extension, Tricep Dip, Diamond Push-Up
+
+### ❌ MISSING Triceps - Add These:
+| Exercise | Equipment | Primary Muscles | Notes |
+|----------|-----------|-----------------|-------|
+| JM Press | Barbell | Triceps | Hybrid movement |
+| Dumbbell Skull Crusher | Dumbbell | Triceps | DB variation |
+| Single Arm Overhead Extension | Dumbbell | Triceps long head | Unilateral |
+| Tate Press | Dumbbell | Triceps | Elbows out |
+| Single Arm Pushdown | Cable | Triceps | Unilateral |
+| Reverse Grip Pushdown | Cable | Triceps medial head | Supinated grip |
+| Cable Kickback | Cable | Triceps lateral head | Constant tension |
+| Tricep Dip Machine | Machine | Triceps | Assisted/weighted |
+
+---
+
+## CORE - Currently 14, Add 11 = 25 Total
+
+### Currently In App ✓
+Russian Twist, Farmers Walk, Cable Crunch, Pallof Press, Plank, Side Plank, Ab Wheel Rollout, Hanging Leg Raise, Dead Bug, Bird Dog, Bicycle Crunch, Decline Sit-Up, V-Up, Turkish Get Up
+
+### ❌ MISSING - Add These:
+| Exercise | Equipment | Primary Muscles | Notes |
+|----------|-----------|-----------------|-------|
+| Weighted Sit-Up | Dumbbell | Rectus Abdominis | Holding plate/DB |
+| Dumbbell Side Bend | Dumbbell | Obliques | Lateral flexion |
+| Wood Chop | Cable | Obliques | Rotational |
+| Reverse Wood Chop | Cable | Obliques | Low to high |
+| Cable Side Bend | Cable | Obliques | Constant tension |
+| Standing Cable Crunch | Cable | Rectus Abdominis | Standing variation |
+| Ab Crunch Machine | Machine | Rectus Abdominis | Weighted crunch |
+| Mountain Climber | Bodyweight | Core, Cardio | Dynamic plank |
+| Toe Touch | Bodyweight | Upper abs | Lying crunch |
+| Flutter Kicks | Bodyweight | Lower abs | Leg raises |
+| Hollow Hold | Bodyweight | Full core | Gymnastics staple |
+
+---
+
+## FOREARMS (NEW CATEGORY) - Add 8 Total
+
+### ❌ ADD NEW CATEGORY - Forearms:
+| Exercise | Equipment | Primary Muscles | Notes |
+|----------|-----------|-----------------|-------|
+| Wrist Curl | Barbell | Forearm Flexors | Palms up |
+| Reverse Wrist Curl | Barbell | Forearm Extensors | Palms down |
+| Dumbbell Wrist Curl | Dumbbell | Forearm Flexors | Unilateral |
+| Dumbbell Reverse Wrist Curl | Dumbbell | Forearm Extensors | Unilateral |
+| Behind Back Wrist Curl | Barbell | Forearm Flexors | Standing variation |
+| Cable Wrist Curl | Cable | Forearm Flexors | Constant tension |
+| Plate Pinch | Bodyweight | Grip | Functional |
+| Dead Hang | Bodyweight | Grip, Forearms | Timed hold |
+
+---
+
+## REPLIT INSTRUCTIONS
+
+### Phase 1: Update Database Schema
+
+Add to `shared/schema.ts` - add 'forearms' to muscle group enum:
+```typescript
+// Add 'forearms' to primaryMuscle enum
+export const muscleGroups = [
+  'chest', 'back', 'shoulders', 'quadriceps', 'hamstrings', 
+  'glutes', 'calves', 'biceps', 'triceps', 'core', 'forearms'  // ADD forearms
+] as const;
+```
+
+### Phase 2: Create Migration Script
+
+Create `server/migrations/add_exercises.ts`:
+
+```typescript
+import { db } from '../db';
+import { exercises } from '../../shared/schema';
+
+const newExercises = [
+  // CHEST (11 new)
+  { name: 'Decline Dumbbell Press', equipment: 'dumbbell', primaryMuscle: 'chest', secondaryMuscles: ['triceps', 'shoulders'], difficulty: 'intermediate' },
+  { name: 'Incline Dumbbell Fly', equipment: 'dumbbell', primaryMuscle: 'chest', secondaryMuscles: ['shoulders'], difficulty: 'intermediate' },
+  { name: 'Decline Dumbbell Fly', equipment: 'dumbbell', primaryMuscle: 'chest', secondaryMuscles: [], difficulty: 'intermediate' },
+  { name: 'Dumbbell Pullover', equipment: 'dumbbell', primaryMuscle: 'chest', secondaryMuscles: ['back'], difficulty: 'intermediate' },
+  { name: 'Close Grip Dumbbell Press', equipment: 'dumbbell', primaryMuscle: 'chest', secondaryMuscles: ['triceps'], difficulty: 'beginner' },
+  { name: 'Single Arm Cable Press', equipment: 'cable', primaryMuscle: 'chest', secondaryMuscles: ['triceps', 'core'], difficulty: 'intermediate' },
+  { name: 'Cable Crossover', equipment: 'cable', primaryMuscle: 'chest', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Incline Machine Press', equipment: 'machine', primaryMuscle: 'chest', secondaryMuscles: ['triceps', 'shoulders'], difficulty: 'beginner' },
+  { name: 'Decline Machine Press', equipment: 'machine', primaryMuscle: 'chest', secondaryMuscles: ['triceps'], difficulty: 'beginner' },
+  { name: 'Wide Push-Up', equipment: 'bodyweight', primaryMuscle: 'chest', secondaryMuscles: ['triceps', 'shoulders'], difficulty: 'beginner' },
+  { name: 'Incline Push-Up', equipment: 'bodyweight', primaryMuscle: 'chest', secondaryMuscles: ['triceps'], difficulty: 'beginner' },
+
+  // BACK (12 new)
+  { name: 'Rack Pull', equipment: 'barbell', primaryMuscle: 'back', secondaryMuscles: ['glutes', 'hamstrings'], difficulty: 'intermediate' },
+  { name: 'Landmine Row', equipment: 'barbell', primaryMuscle: 'back', secondaryMuscles: ['biceps'], difficulty: 'intermediate' },
+  { name: 'Single Arm Dumbbell Row', equipment: 'dumbbell', primaryMuscle: 'back', secondaryMuscles: ['biceps'], difficulty: 'beginner' },
+  { name: 'Chest Supported Row', equipment: 'dumbbell', primaryMuscle: 'back', secondaryMuscles: ['biceps'], difficulty: 'intermediate' },
+  { name: 'Reverse Grip Lat Pulldown', equipment: 'cable', primaryMuscle: 'back', secondaryMuscles: ['biceps'], difficulty: 'beginner' },
+  { name: 'Single Arm Lat Pulldown', equipment: 'cable', primaryMuscle: 'back', secondaryMuscles: ['biceps'], difficulty: 'intermediate' },
+  { name: 'Kneeling Lat Pulldown', equipment: 'cable', primaryMuscle: 'back', secondaryMuscles: ['biceps'], difficulty: 'intermediate' },
+  { name: 'Cable Pullover', equipment: 'cable', primaryMuscle: 'back', secondaryMuscles: ['chest'], difficulty: 'intermediate' },
+  { name: 'Single Arm Cable Row', equipment: 'cable', primaryMuscle: 'back', secondaryMuscles: ['biceps'], difficulty: 'beginner' },
+  { name: 'Lat Pulldown Machine', equipment: 'machine', primaryMuscle: 'back', secondaryMuscles: ['biceps'], difficulty: 'beginner' },
+  { name: 'Back Extension', equipment: 'machine', primaryMuscle: 'back', secondaryMuscles: ['glutes', 'hamstrings'], difficulty: 'beginner' },
+  { name: 'Inverted Row', equipment: 'bodyweight', primaryMuscle: 'back', secondaryMuscles: ['biceps'], difficulty: 'beginner' },
+
+  // SHOULDERS (11 new)
+  { name: 'Behind the Neck Press', equipment: 'barbell', primaryMuscle: 'shoulders', secondaryMuscles: ['triceps'], difficulty: 'advanced' },
+  { name: 'Barbell Shrug', equipment: 'barbell', primaryMuscle: 'shoulders', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Standing Dumbbell Press', equipment: 'dumbbell', primaryMuscle: 'shoulders', secondaryMuscles: ['triceps', 'core'], difficulty: 'intermediate' },
+  { name: 'Dumbbell Shrug', equipment: 'dumbbell', primaryMuscle: 'shoulders', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Seated Lateral Raise', equipment: 'dumbbell', primaryMuscle: 'shoulders', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Bent Over Rear Delt Fly', equipment: 'dumbbell', primaryMuscle: 'shoulders', secondaryMuscles: ['back'], difficulty: 'intermediate' },
+  { name: 'Cable Front Raise', equipment: 'cable', primaryMuscle: 'shoulders', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Cable Rear Delt Fly', equipment: 'cable', primaryMuscle: 'shoulders', secondaryMuscles: ['back'], difficulty: 'intermediate' },
+  { name: 'Cable Upright Row', equipment: 'cable', primaryMuscle: 'shoulders', secondaryMuscles: ['biceps'], difficulty: 'intermediate' },
+  { name: 'Lateral Raise Machine', equipment: 'machine', primaryMuscle: 'shoulders', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Shrug Machine', equipment: 'machine', primaryMuscle: 'shoulders', secondaryMuscles: [], difficulty: 'beginner' },
+
+  // LEGS (12 new)
+  { name: 'Zercher Squat', equipment: 'barbell', primaryMuscle: 'quadriceps', secondaryMuscles: ['glutes', 'core'], difficulty: 'advanced' },
+  { name: 'Barbell Lunge', equipment: 'barbell', primaryMuscle: 'quadriceps', secondaryMuscles: ['glutes', 'hamstrings'], difficulty: 'intermediate' },
+  { name: 'Barbell Calf Raise', equipment: 'barbell', primaryMuscle: 'calves', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Dumbbell Squat', equipment: 'dumbbell', primaryMuscle: 'quadriceps', secondaryMuscles: ['glutes'], difficulty: 'beginner' },
+  { name: 'Dumbbell Sumo Squat', equipment: 'dumbbell', primaryMuscle: 'quadriceps', secondaryMuscles: ['glutes', 'hamstrings'], difficulty: 'beginner' },
+  { name: 'Lateral Lunge', equipment: 'dumbbell', primaryMuscle: 'quadriceps', secondaryMuscles: ['glutes', 'hamstrings'], difficulty: 'intermediate' },
+  { name: 'Reverse Lunge', equipment: 'dumbbell', primaryMuscle: 'quadriceps', secondaryMuscles: ['glutes'], difficulty: 'beginner' },
+  { name: 'Single Leg Deadlift', equipment: 'dumbbell', primaryMuscle: 'hamstrings', secondaryMuscles: ['glutes', 'core'], difficulty: 'intermediate' },
+  { name: 'Cable Kickback', equipment: 'cable', primaryMuscle: 'glutes', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Adductor Machine', equipment: 'machine', primaryMuscle: 'quadriceps', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Abductor Machine', equipment: 'machine', primaryMuscle: 'glutes', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Pistol Squat', equipment: 'bodyweight', primaryMuscle: 'quadriceps', secondaryMuscles: ['glutes', 'core'], difficulty: 'advanced' },
+
+  // BICEPS (8 new)
+  { name: 'Drag Curl', equipment: 'barbell', primaryMuscle: 'biceps', secondaryMuscles: [], difficulty: 'intermediate' },
+  { name: 'Reverse Curl', equipment: 'barbell', primaryMuscle: 'biceps', secondaryMuscles: ['forearms'], difficulty: 'beginner' },
+  { name: 'Zottman Curl', equipment: 'dumbbell', primaryMuscle: 'biceps', secondaryMuscles: ['forearms'], difficulty: 'intermediate' },
+  { name: 'Cross Body Curl', equipment: 'dumbbell', primaryMuscle: 'biceps', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Rope Hammer Curl', equipment: 'cable', primaryMuscle: 'biceps', secondaryMuscles: ['forearms'], difficulty: 'beginner' },
+  { name: 'Cable Preacher Curl', equipment: 'cable', primaryMuscle: 'biceps', secondaryMuscles: [], difficulty: 'intermediate' },
+  { name: 'Preacher Curl Machine', equipment: 'machine', primaryMuscle: 'biceps', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Close Grip Chin-Up', equipment: 'bodyweight', primaryMuscle: 'biceps', secondaryMuscles: ['back'], difficulty: 'intermediate' },
+
+  // TRICEPS (8 new)
+  { name: 'JM Press', equipment: 'barbell', primaryMuscle: 'triceps', secondaryMuscles: ['chest'], difficulty: 'advanced' },
+  { name: 'Dumbbell Skull Crusher', equipment: 'dumbbell', primaryMuscle: 'triceps', secondaryMuscles: [], difficulty: 'intermediate' },
+  { name: 'Single Arm Overhead Extension', equipment: 'dumbbell', primaryMuscle: 'triceps', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Tate Press', equipment: 'dumbbell', primaryMuscle: 'triceps', secondaryMuscles: [], difficulty: 'intermediate' },
+  { name: 'Single Arm Pushdown', equipment: 'cable', primaryMuscle: 'triceps', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Reverse Grip Pushdown', equipment: 'cable', primaryMuscle: 'triceps', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Cable Tricep Kickback', equipment: 'cable', primaryMuscle: 'triceps', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Tricep Dip Machine', equipment: 'machine', primaryMuscle: 'triceps', secondaryMuscles: [], difficulty: 'beginner' },
+
+  // CORE (11 new)
+  { name: 'Weighted Sit-Up', equipment: 'dumbbell', primaryMuscle: 'core', secondaryMuscles: [], difficulty: 'intermediate' },
+  { name: 'Dumbbell Side Bend', equipment: 'dumbbell', primaryMuscle: 'core', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Wood Chop', equipment: 'cable', primaryMuscle: 'core', secondaryMuscles: ['shoulders'], difficulty: 'intermediate' },
+  { name: 'Reverse Wood Chop', equipment: 'cable', primaryMuscle: 'core', secondaryMuscles: ['shoulders'], difficulty: 'intermediate' },
+  { name: 'Cable Side Bend', equipment: 'cable', primaryMuscle: 'core', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Standing Cable Crunch', equipment: 'cable', primaryMuscle: 'core', secondaryMuscles: [], difficulty: 'intermediate' },
+  { name: 'Ab Crunch Machine', equipment: 'machine', primaryMuscle: 'core', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Mountain Climber', equipment: 'bodyweight', primaryMuscle: 'core', secondaryMuscles: ['shoulders'], difficulty: 'beginner' },
+  { name: 'Toe Touch', equipment: 'bodyweight', primaryMuscle: 'core', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Flutter Kicks', equipment: 'bodyweight', primaryMuscle: 'core', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Hollow Hold', equipment: 'bodyweight', primaryMuscle: 'core', secondaryMuscles: [], difficulty: 'intermediate' },
+
+  // FOREARMS (8 new - NEW CATEGORY)
+  { name: 'Wrist Curl', equipment: 'barbell', primaryMuscle: 'forearms', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Reverse Wrist Curl', equipment: 'barbell', primaryMuscle: 'forearms', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Dumbbell Wrist Curl', equipment: 'dumbbell', primaryMuscle: 'forearms', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Dumbbell Reverse Wrist Curl', equipment: 'dumbbell', primaryMuscle: 'forearms', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Behind Back Wrist Curl', equipment: 'barbell', primaryMuscle: 'forearms', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Cable Wrist Curl', equipment: 'cable', primaryMuscle: 'forearms', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Plate Pinch', equipment: 'bodyweight', primaryMuscle: 'forearms', secondaryMuscles: [], difficulty: 'beginner' },
+  { name: 'Dead Hang', equipment: 'bodyweight', primaryMuscle: 'forearms', secondaryMuscles: ['back'], difficulty: 'beginner' },
+];
+
+async function addExercises() {
+  for (const exercise of newExercises) {
+    try {
+      await db.insert(exercises).values({
+        ...exercise,
+        instructions: '', // Add later or leave empty
+        videoUrl: null,
+        imageUrl: null,
+      });
+      console.log(`Added: ${exercise.name}`);
+    } catch (e) {
+      console.log(`Skipped (exists): ${exercise.name}`);
+    }
+  }
+}
+
+addExercises();
+```
+
+### Phase 3: Run Migration
+
+```bash
+npx ts-node server/migrations/add_exercises.ts
+```
+
+### Phase 4: Update UI Filter Chips
+
+In `LibraryScreen.tsx`, add 'Forearms' to the muscle filter chips:
+
+```typescript
+const muscleFilters = [
+  'All', 'Chest', 'Back', 'Shoulders', 'Quadriceps', 'Hamstrings', 
+  'Glutes', 'Calves', 'Biceps', 'Triceps', 'Core', 'Forearms'  // Add Forearms
+];
+```
+
+---
+
+## FINAL COUNTS
+
+| Body Part | Current | Adding | New Total |
+|-----------|---------|--------|-----------|
+| Chest | 13 | 11 | 24 |
+| Back | 15 | 12 | 27 |
+| Shoulders | 11 | 11 | 22 |
+| Legs | 28 | 12 | 40 |
+| Biceps | 9 | 8 | 17 |
+| Triceps | 9 | 8 | 17 |
+| Core | 14 | 11 | 25 |
+| Forearms | 0 | 8 | 8 |
+| **TOTAL** | **99** | **81** | **180** |
+
+---
+
+## Equipment Distribution After Update
+
+| Equipment | Current | Adding | New Total |
+|-----------|---------|--------|-----------|
+| Barbell | 29 | 14 | 43 |
+| Dumbbell | 26 | 24 | 50 |
+| Cable | 16 | 19 | 35 |
+| Machine | 14 | 14 | 28 |
+| Bodyweight | 18 | 10 | 28 |
+| Kettlebell | 2 | 0 | 2 |
+| **TOTAL** | **105** | **81** | **186** |
+
+---
+
+## Verification Checklist
+
+After implementation, verify:
+- [ ] All 81 new exercises appear in Library
+- [ ] Forearms filter chip works
+- [ ] Each body part shows correct count
+- [ ] Equipment filters work for new exercises
+- [ ] New exercises can be added to routines
+- [ ] Search finds new exercises by name

@@ -27,13 +27,10 @@ const MUSCLE_GROUPS = [
   "Chest",
   "Back",
   "Shoulders",
-  "Biceps",
-  "Triceps",
-  "Quadriceps",
-  "Hamstrings",
-  "Glutes",
-  "Calves",
+  "Arms",
+  "Legs",
   "Core",
+  "Forearms",
 ];
 
 const EQUIPMENT_FILTERS = [

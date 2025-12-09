@@ -43,6 +43,7 @@ const MUSCLE_FILTERS = [
   "Arms",
   "Legs",
   "Core",
+  "Forearms",
 ];
 
 const EQUIPMENT_FILTERS = [
