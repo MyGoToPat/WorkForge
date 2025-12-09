@@ -638,6 +638,63 @@ Use ONLY exercises from the available list above. Match the exact exercise IDs.`
     }
   });
 
+  // Cardio sessions routes
+  app.get("/api/cardio-sessions", async (req, res) => {
+    try {
+      const { userId } = req.query;
+      if (!userId || typeof userId !== "string") {
+        return res.status(400).json({ error: "User ID required" });
+      }
+      const sessions = await storage.getCardioSessions(userId);
+      res.json(sessions);
+    } catch (error) {
+      console.error("Get cardio sessions error:", error);
+      res.status(500).json({ error: "Failed to get cardio sessions" });
+    }
+  });
+
+  app.post("/api/cardio-sessions", async (req, res) => {
+    try {
+      const { userId, exerciseId, durationSeconds, distanceMeters, caloriesBurned, avgHeartRate, notes, sessionId } = req.body;
+      
+      if (!userId || !exerciseId || !durationSeconds) {
+        return res.status(400).json({ error: "User ID, exercise ID, and duration required" });
+      }
+
+      const now = new Date();
+      const startedAt = new Date(now.getTime() - (durationSeconds * 1000));
+
+      const cardioSession = await storage.createCardioSession({
+        userId,
+        exerciseId,
+        startedAt,
+        endedAt: now,
+        durationSeconds,
+        distanceMeters: distanceMeters || null,
+        caloriesBurned: caloriesBurned || null,
+        avgHeartRate: avgHeartRate || null,
+        notes: notes || null,
+        sessionId: sessionId || null,
+        source: "manual",
+      });
+
+      res.json(cardioSession);
+    } catch (error) {
+      console.error("Create cardio session error:", error);
+      res.status(500).json({ error: "Failed to create cardio session" });
+    }
+  });
+
+  app.delete("/api/cardio-sessions/:id", async (req, res) => {
+    try {
+      await storage.deleteCardioSession(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Delete cardio session error:", error);
+      res.status(500).json({ error: "Failed to delete cardio session" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

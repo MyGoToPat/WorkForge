@@ -20,6 +20,8 @@ import {
   type InsertUserFavoriteExercise,
   type GeneratedRoutine,
   type InsertGeneratedRoutine,
+  type CardioSession,
+  type InsertCardioSession,
   users,
   exerciseLibrary,
   sessions,
@@ -30,6 +32,7 @@ import {
   exerciseVideoLinks,
   userFavoriteExercises,
   generatedRoutines,
+  cardioSessions,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
@@ -100,6 +103,12 @@ export interface IStorage {
   createGeneratedRoutine(routine: InsertGeneratedRoutine): Promise<GeneratedRoutine>;
   updateGeneratedRoutine(id: string, data: Partial<InsertGeneratedRoutine>): Promise<GeneratedRoutine | undefined>;
   deleteGeneratedRoutine(id: string): Promise<boolean>;
+
+  // Cardio Sessions
+  getCardioSessions(userId: string): Promise<CardioSession[]>;
+  getCardioSession(id: string): Promise<CardioSession | undefined>;
+  createCardioSession(session: InsertCardioSession): Promise<CardioSession>;
+  deleteCardioSession(id: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -528,6 +537,31 @@ export class DatabaseStorage implements IStorage {
   async deleteGeneratedRoutine(id: string): Promise<boolean> {
     const result = await db.delete(generatedRoutines)
       .where(eq(generatedRoutines.id, id))
+      .returning();
+    return result.length > 0;
+  }
+
+  // Cardio Sessions
+  async getCardioSessions(userId: string): Promise<CardioSession[]> {
+    return db.select().from(cardioSessions)
+      .where(eq(cardioSessions.userId, userId))
+      .orderBy(desc(cardioSessions.createdAt));
+  }
+
+  async getCardioSession(id: string): Promise<CardioSession | undefined> {
+    const [session] = await db.select().from(cardioSessions)
+      .where(eq(cardioSessions.id, id));
+    return session || undefined;
+  }
+
+  async createCardioSession(session: InsertCardioSession): Promise<CardioSession> {
+    const [created] = await db.insert(cardioSessions).values(session).returning();
+    return created;
+  }
+
+  async deleteCardioSession(id: string): Promise<boolean> {
+    const result = await db.delete(cardioSessions)
+      .where(eq(cardioSessions.id, id))
       .returning();
     return result.length > 0;
   }
