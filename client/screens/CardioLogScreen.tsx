@@ -291,7 +291,17 @@ export default function CardioLogScreen() {
             {step === "select" ? "Choose an activity" : "Enter your workout details"}
           </ThemedText>
         </View>
-        <View style={styles.headerSpacer} />
+        {step === "select" ? (
+          <Pressable 
+            style={styles.hiitButton} 
+            onPress={() => navigation.navigate("HIITTimer")}
+          >
+            <Feather name="clock" size={20} color={Colors.dark.primary} />
+            <ThemedText type="small" style={styles.hiitButtonText}>HIIT</ThemedText>
+          </Pressable>
+        ) : (
+          <View style={styles.headerSpacer} />
+        )}
       </View>
 
       {step === "select" ? renderSelectStep() : renderLogStep()}
@@ -328,6 +338,19 @@ const styles = StyleSheet.create({
   },
   headerSpacer: {
     width: 44,
+  },
+  hiitButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.dark.primary + "20",
+    borderRadius: BorderRadius.md,
+  },
+  hiitButtonText: {
+    color: Colors.dark.primary,
+    fontWeight: "600",
   },
   listContent: {
     padding: Spacing.lg,
