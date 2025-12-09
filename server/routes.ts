@@ -726,6 +726,59 @@ Use ONLY exercises from the available list above. Match the exact exercise IDs.`
     }
   });
 
+  app.post("/api/healthkit/import", async (req, res) => {
+    try {
+      const { userId, workouts } = req.body;
+      
+      if (!userId || !workouts || !Array.isArray(workouts)) {
+        return res.status(400).json({ error: "User ID and workouts array required" });
+      }
+
+      const imported: any[] = [];
+      const skipped: string[] = [];
+
+      for (const workout of workouts) {
+        const { sourceWorkoutId, exerciseId, startedAt, endedAt, durationSeconds, distanceMeters, caloriesBurned, avgHeartRate, maxHeartRate } = workout;
+        
+        if (!sourceWorkoutId || !startedAt || !endedAt || !durationSeconds) {
+          skipped.push(sourceWorkoutId || "unknown");
+          continue;
+        }
+
+        const existing = await storage.getCardioSessionBySourceId(userId, sourceWorkoutId);
+        if (existing) {
+          skipped.push(sourceWorkoutId);
+          continue;
+        }
+
+        const session = await storage.createCardioSession({
+          userId,
+          exerciseId: exerciseId || null,
+          startedAt: new Date(startedAt),
+          endedAt: new Date(endedAt),
+          durationSeconds,
+          distanceMeters: distanceMeters || null,
+          caloriesBurned: caloriesBurned || null,
+          avgHeartRate: avgHeartRate || null,
+          maxHeartRate: maxHeartRate || null,
+          source: "healthkit",
+          sourceWorkoutId,
+        });
+        imported.push(session);
+      }
+
+      res.json({
+        success: true,
+        imported: imported.length,
+        skipped: skipped.length,
+        sessions: imported,
+      });
+    } catch (error) {
+      console.error("HealthKit import error:", error);
+      res.status(500).json({ error: "Failed to import HealthKit workouts" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

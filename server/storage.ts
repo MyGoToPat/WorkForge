@@ -105,10 +105,11 @@ export interface IStorage {
   deleteGeneratedRoutine(id: string): Promise<boolean>;
 
   // Cardio Sessions
-  getCardioSessions(userId: string): Promise<CardioSession[]>;
+  getCardioSessions(userId: string): Promise<(CardioSession & { exerciseName: string | null })[]>;
   getCardioSession(id: string): Promise<CardioSession | undefined>;
   createCardioSession(session: InsertCardioSession): Promise<CardioSession>;
   deleteCardioSession(id: string): Promise<boolean>;
+  getCardioSessionBySourceId(userId: string, sourceWorkoutId: string): Promise<CardioSession | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -582,6 +583,15 @@ export class DatabaseStorage implements IStorage {
       .where(eq(cardioSessions.id, id))
       .returning();
     return result.length > 0;
+  }
+
+  async getCardioSessionBySourceId(userId: string, sourceWorkoutId: string): Promise<CardioSession | undefined> {
+    const [session] = await db.select().from(cardioSessions)
+      .where(and(
+        eq(cardioSessions.userId, userId),
+        eq(cardioSessions.sourceWorkoutId, sourceWorkoutId)
+      ));
+    return session || undefined;
   }
 }
 

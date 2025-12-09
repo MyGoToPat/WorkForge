@@ -6,6 +6,7 @@ import {
   Switch,
   Pressable,
   Alert,
+  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
@@ -221,7 +222,7 @@ export default function ProfileScreen() {
                 </ThemedText>
               </View>
             </View>
-            {user?.coachId ? (
+            {(user as any)?.coachId ? (
               <View style={styles.linkedCoach}>
                 <View style={styles.linkedCoachInfo}>
                   <Feather name="check-circle" size={16} color={Colors.dark.success} />
@@ -240,7 +241,7 @@ export default function ProfileScreen() {
                         {
                           text: "Unlink",
                           style: "destructive",
-                          onPress: () => updateUser({ coachId: null }),
+                          onPress: () => updateUser({ coachId: null } as any),
                         },
                       ]
                     );
@@ -268,7 +269,7 @@ export default function ProfileScreen() {
                             "You're now connected with your trainer. They can view your workouts and provide guidance.",
                             [{ text: "Great!" }]
                           );
-                          updateUser({ coachId: "demo-coach-123" });
+                          updateUser({ coachId: "demo-coach-123" } as any);
                         },
                       },
                     ]
@@ -387,7 +388,43 @@ export default function ProfileScreen() {
           </Card>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(400)}>
+        {Platform.OS === "ios" ? (
+          <Animated.View entering={FadeInDown.delay(400)}>
+            <ThemedText type="h4" style={styles.sectionTitle}>
+              Health & Fitness
+            </ThemedText>
+            <Card style={styles.settingsCard} elevation={1}>
+              <SettingsRow
+                icon="heart"
+                label="Apple Health"
+                description="Sync workouts from Apple Watch"
+              >
+                <Switch
+                  value={user?.onboardingData?.healthKitEnabled ?? false}
+                  onValueChange={(value) => {
+                    updateUser({
+                      onboardingData: { ...user?.onboardingData, healthKitEnabled: value },
+                    });
+                    if (value) {
+                      Alert.alert(
+                        "Apple Health",
+                        "Workout data from Apple Health will be synced to your Workout Forge history. This feature works best with the native iOS app.",
+                        [{ text: "OK" }]
+                      );
+                    }
+                  }}
+                  trackColor={{
+                    false: Colors.dark.backgroundSecondary,
+                    true: Colors.dark.success,
+                  }}
+                  thumbColor={Colors.dark.text}
+                />
+              </SettingsRow>
+            </Card>
+          </Animated.View>
+        ) : null}
+
+        <Animated.View entering={FadeInDown.delay(Platform.OS === "ios" ? 500 : 400)}>
           <Card style={styles.settingsCard} elevation={1}>
             <Pressable
               onPress={handleLogout}
