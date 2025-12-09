@@ -315,67 +315,32 @@ export function ExerciseComposerModal({
               </View>
             </View>
 
-            <View style={styles.configRow}>
-              <View style={styles.configField}>
-                <ThemedText type="small" style={styles.configLabel}>
-                  Rest (seconds)
-                </ThemedText>
-                <View style={styles.restOptions}>
-                  {[60, 90, 120, 180].map((seconds) => (
-                    <Pressable
-                      key={seconds}
-                      onPress={() => updateConfig({ restSeconds: seconds })}
-                      style={[
-                        styles.restOption,
-                        config.restSeconds === seconds && styles.restOptionActive,
-                      ]}
-                    >
-                      <ThemedText
-                        type="small"
-                        style={
-                          config.restSeconds === seconds
-                            ? { color: Colors.dark.primary }
-                            : undefined
-                        }
-                      >
-                        {seconds}s
-                      </ThemedText>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-
-              <View style={styles.configField}>
-                <ThemedText type="small" style={styles.configLabel}>
-                  RPE Target
-                </ThemedText>
-                <View style={styles.rpeOptions}>
-                  {[6, 7, 8, 9, 10].map((rpe) => (
-                    <Pressable
-                      key={rpe}
-                      onPress={() =>
-                        updateConfig({
-                          rpeTarget: config.rpeTarget === rpe ? null : rpe,
-                        })
+            <View style={styles.configFieldFull}>
+              <ThemedText type="small" style={styles.configLabel}>
+                Rest (seconds)
+              </ThemedText>
+              <View style={styles.restOptions}>
+                {[60, 90, 120, 180].map((seconds) => (
+                  <Pressable
+                    key={seconds}
+                    onPress={() => updateConfig({ restSeconds: seconds })}
+                    style={[
+                      styles.restOption,
+                      config.restSeconds === seconds && styles.restOptionActive,
+                    ]}
+                  >
+                    <ThemedText
+                      type="small"
+                      style={
+                        config.restSeconds === seconds
+                          ? { color: Colors.dark.primary }
+                          : undefined
                       }
-                      style={[
-                        styles.rpeOption,
-                        config.rpeTarget === rpe && styles.rpeOptionActive,
-                      ]}
                     >
-                      <ThemedText
-                        type="small"
-                        style={
-                          config.rpeTarget === rpe
-                            ? { color: Colors.dark.primary }
-                            : undefined
-                        }
-                      >
-                        {rpe}
-                      </ThemedText>
-                    </Pressable>
-                  ))}
-                </View>
+                      {seconds}s
+                    </ThemedText>
+                  </Pressable>
+                ))}
               </View>
             </View>
 
@@ -655,24 +620,6 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   restOptionActive: {
-    borderColor: Colors.dark.primary,
-    backgroundColor: Colors.dark.primary + "20",
-  },
-  rpeOptions: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-  },
-  rpeOption: {
-    width: 36,
-    height: 36,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: Colors.dark.backgroundSecondary,
-    borderRadius: BorderRadius.sm,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  rpeOptionActive: {
     borderColor: Colors.dark.primary,
     backgroundColor: Colors.dark.primary + "20",
   },
