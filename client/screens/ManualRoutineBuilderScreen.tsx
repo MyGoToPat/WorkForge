@@ -30,7 +30,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
-import { ExercisePickerSheet } from "@/components/ExercisePickerSheet";
+import { ExerciseComposerModal } from "@/components/ExerciseComposerModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
@@ -151,8 +151,8 @@ export default function ManualRoutineBuilderScreen() {
     { id: "day-1", name: "Day 1", exercises: [] },
   ]);
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
-  const [exercisePickerVisible, setExercisePickerVisible] = useState(false);
-  const [exerciseConfigVisible, setExerciseConfigVisible] = useState(false);
+  const [composerVisible, setComposerVisible] = useState(false);
+  const [composerMode, setComposerMode] = useState<"add" | "edit">("add");
   const [selectedExercise, setSelectedExercise] = useState<RoutineExercise | null>(null);
   const [substitutionMode, setSubstitutionMode] = useState(false);
   const [exerciseToReplace, setExerciseToReplace] = useState<RoutineExercise | null>(null);
@@ -329,38 +329,78 @@ export default function ManualRoutineBuilderScreen() {
     setDays(newDays);
   };
 
-  const addExerciseToDay = (exercise: Exercise) => {
-    const newExercise: RoutineExercise = {
-      id: `ex-${Date.now()}`,
-      exerciseId: exercise.id,
-      exerciseName: exercise.name,
-      muscleTarget: exercise.muscleTarget,
-      sets: DEFAULT_SETS,
-      repsMin: DEFAULT_REPS_MIN,
-      repsMax: DEFAULT_REPS_MAX,
-      restSeconds: DEFAULT_REST,
-      rpeTarget: null,
-      notes: "",
-      supersetGroupId: null,
-      isSelected: false,
-    };
-
-    if (substitutionMode && exerciseToReplace) {
+  const handleComposerConfirm = (result: { 
+    exercise: Exercise; 
+    config: { sets: number; repsMin: number; repsMax: number; restSeconds: number; rpeTarget: number | null; notes: string }
+  }) => {
+    const { exercise, config } = result;
+    
+    if (composerMode === "edit" && selectedExercise) {
+      const newDays = [...days];
+      const exerciseIndex = newDays[selectedDayIndex].exercises.findIndex(
+        (e) => e.id === selectedExercise.id
+      );
+      if (exerciseIndex !== -1) {
+        newDays[selectedDayIndex].exercises[exerciseIndex] = {
+          ...newDays[selectedDayIndex].exercises[exerciseIndex],
+          exerciseId: exercise.id,
+          exerciseName: exercise.name,
+          muscleTarget: exercise.muscleTarget,
+          sets: config.sets,
+          repsMin: config.repsMin,
+          repsMax: config.repsMax,
+          restSeconds: config.restSeconds,
+          rpeTarget: config.rpeTarget,
+          notes: config.notes,
+        };
+        setDays(newDays);
+      }
+    } else if (substitutionMode && exerciseToReplace) {
+      const newExercise: RoutineExercise = {
+        id: exerciseToReplace.id,
+        exerciseId: exercise.id,
+        exerciseName: exercise.name,
+        muscleTarget: exercise.muscleTarget,
+        sets: config.sets,
+        repsMin: config.repsMin,
+        repsMax: config.repsMax,
+        restSeconds: config.restSeconds,
+        rpeTarget: config.rpeTarget,
+        notes: config.notes,
+        supersetGroupId: exerciseToReplace.supersetGroupId,
+        isSelected: false,
+      };
       const newDays = [...days];
       const dayExercises = newDays[selectedDayIndex].exercises;
       const replaceIndex = dayExercises.findIndex((e) => e.id === exerciseToReplace.id);
       if (replaceIndex !== -1) {
-        dayExercises[replaceIndex] = { ...newExercise, id: exerciseToReplace.id };
+        dayExercises[replaceIndex] = newExercise;
       }
       setDays(newDays);
       setSubstitutionMode(false);
       setExerciseToReplace(null);
     } else {
+      const newExercise: RoutineExercise = {
+        id: `ex-${Date.now()}`,
+        exerciseId: exercise.id,
+        exerciseName: exercise.name,
+        muscleTarget: exercise.muscleTarget,
+        sets: config.sets,
+        repsMin: config.repsMin,
+        repsMax: config.repsMax,
+        restSeconds: config.restSeconds,
+        rpeTarget: config.rpeTarget,
+        notes: config.notes,
+        supersetGroupId: null,
+        isSelected: false,
+      };
       const newDays = [...days];
       newDays[selectedDayIndex].exercises.push(newExercise);
       setDays(newDays);
     }
-    setExercisePickerVisible(false);
+    
+    setComposerVisible(false);
+    setSelectedExercise(null);
   };
 
   const removeExercise = (exerciseId: string) => {
@@ -371,34 +411,25 @@ export default function ManualRoutineBuilderScreen() {
     setDays(newDays);
   };
 
-  const openExerciseConfig = (exercise: RoutineExercise) => {
+  const openExerciseComposer = (exercise: RoutineExercise) => {
     setSelectedExercise(exercise);
-    setExerciseConfigVisible(true);
+    setComposerMode("edit");
+    setComposerVisible(true);
   };
 
-  const updateExerciseConfig = (updates: Partial<RoutineExercise>) => {
-    if (!selectedExercise) return;
-    const newDays = [...days];
-    const exerciseIndex = newDays[selectedDayIndex].exercises.findIndex(
-      (e) => e.id === selectedExercise.id
-    );
-    if (exerciseIndex !== -1) {
-      newDays[selectedDayIndex].exercises[exerciseIndex] = {
-        ...newDays[selectedDayIndex].exercises[exerciseIndex],
-        ...updates,
-      };
-      setDays(newDays);
-      setSelectedExercise({
-        ...selectedExercise,
-        ...updates,
-      });
-    }
+  const openAddExercise = () => {
+    setSelectedExercise(null);
+    setComposerMode("add");
+    setSubstitutionMode(false);
+    setExerciseToReplace(null);
+    setComposerVisible(true);
   };
 
   const startSubstitution = (exercise: RoutineExercise) => {
     setExerciseToReplace(exercise);
     setSubstitutionMode(true);
-    setExercisePickerVisible(true);
+    setComposerMode("add");
+    setComposerVisible(true);
   };
 
   const moveExercise = useCallback(
@@ -598,7 +629,7 @@ export default function ManualRoutineBuilderScreen() {
                           { 
                             backgroundColor: day.scheduledDay 
                               ? Colors.dark.primary + '20' 
-                              : theme.cardBackground,
+                              : Colors.dark.backgroundSecondary,
                             borderColor: day.scheduledDay 
                               ? Colors.dark.primary 
                               : theme.divider,
@@ -649,7 +680,7 @@ export default function ManualRoutineBuilderScreen() {
                     No exercises yet
                   </ThemedText>
                   <Pressable
-                    onPress={() => setExercisePickerVisible(true)}
+                    onPress={openAddExercise}
                     style={styles.addFirstExerciseButton}
                   >
                     <ThemedText type="body" style={{ color: Colors.dark.primary }}>
@@ -673,7 +704,7 @@ export default function ManualRoutineBuilderScreen() {
                     key={exercise.id}
                     exercise={exercise}
                     index={index}
-                    onPress={() => openExerciseConfig(exercise)}
+                    onPress={() => openExerciseComposer(exercise)}
                     onRemove={() => removeExercise(exercise.id)}
                     onSubstitute={() => startSubstitution(exercise)}
                     onMove={moveExercise}
@@ -683,7 +714,7 @@ export default function ManualRoutineBuilderScreen() {
                   />
                 ))}
                 <Pressable
-                  onPress={() => setExercisePickerVisible(true)}
+                  onPress={openAddExercise}
                   style={styles.addExerciseButton}
                 >
                   <Feather name="plus" size={20} color={Colors.dark.primary} />
@@ -696,18 +727,38 @@ export default function ManualRoutineBuilderScreen() {
           </View>
         </ScrollView>
 
-        <ExercisePickerSheet
-          visible={exercisePickerVisible}
+        <ExerciseComposerModal
+          visible={composerVisible}
           onClose={() => {
-            setExercisePickerVisible(false);
+            setComposerVisible(false);
             setSubstitutionMode(false);
             setExerciseToReplace(null);
+            setSelectedExercise(null);
           }}
-          onSelect={addExerciseToDay}
-          title={substitutionMode ? "Substitute Exercise" : "Add Exercise"}
-          subtitle={
-            substitutionMode && exerciseToReplace
-              ? `Showing ${exerciseToReplace.muscleTarget} exercises`
+          onConfirm={handleComposerConfirm}
+          mode={composerMode}
+          title={
+            composerMode === "edit"
+              ? "Edit Exercise"
+              : substitutionMode
+              ? "Substitute Exercise"
+              : "Add Exercise"
+          }
+          initialExercise={
+            composerMode === "edit" && selectedExercise
+              ? exercises.find((e) => e.id === selectedExercise.exerciseId) || null
+              : null
+          }
+          initialConfig={
+            composerMode === "edit" && selectedExercise
+              ? {
+                  sets: selectedExercise.sets,
+                  repsMin: selectedExercise.repsMin,
+                  repsMax: selectedExercise.repsMax,
+                  restSeconds: selectedExercise.restSeconds,
+                  rpeTarget: selectedExercise.rpeTarget,
+                  notes: selectedExercise.notes,
+                }
               : undefined
           }
           filterMuscle={
@@ -715,13 +766,6 @@ export default function ManualRoutineBuilderScreen() {
               ? exerciseToReplace.muscleTarget
               : undefined
           }
-        />
-
-        <ExerciseConfigModal
-          visible={exerciseConfigVisible}
-          onClose={() => setExerciseConfigVisible(false)}
-          exercise={selectedExercise}
-          onUpdate={updateExerciseConfig}
         />
       </ThemedView>
     </GestureHandlerRootView>
@@ -829,199 +873,6 @@ function DraggableExerciseCard({
         </View>
       </View>
     </View>
-  );
-}
-
-interface ExerciseConfigModalProps {
-  visible: boolean;
-  onClose: () => void;
-  exercise: RoutineExercise | null;
-  onUpdate: (updates: Partial<RoutineExercise>) => void;
-}
-
-function ExerciseConfigModal({
-  visible,
-  onClose,
-  exercise,
-  onUpdate,
-}: ExerciseConfigModalProps) {
-  const insets = useSafeAreaInsets();
-  const { theme } = useTheme();
-
-  if (!exercise) return null;
-
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <ThemedView style={[styles.modalContainer, { paddingTop: insets.top }]}>
-        <View style={styles.modalHeader}>
-          <ThemedText type="h3">Configure Exercise</ThemedText>
-          <Pressable onPress={onClose}>
-            <Feather name="x" size={24} color={theme.text} />
-          </Pressable>
-        </View>
-
-        <ScrollView
-          style={styles.configContent}
-          contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xl }}
-        >
-          <ThemedText type="h4" style={styles.configExerciseName}>
-            {exercise.exerciseName}
-          </ThemedText>
-
-          <View style={styles.configRow}>
-            <View style={styles.configField}>
-              <ThemedText type="small" style={styles.configLabel}>
-                Sets
-              </ThemedText>
-              <View style={styles.numberInput}>
-                <Pressable
-                  onPress={() => onUpdate({ sets: Math.max(1, exercise.sets - 1) })}
-                  style={styles.numberButton}
-                >
-                  <Feather name="minus" size={18} color={theme.text} />
-                </Pressable>
-                <ThemedText type="h4" style={styles.numberValue}>
-                  {exercise.sets}
-                </ThemedText>
-                <Pressable
-                  onPress={() => onUpdate({ sets: exercise.sets + 1 })}
-                  style={styles.numberButton}
-                >
-                  <Feather name="plus" size={18} color={theme.text} />
-                </Pressable>
-              </View>
-            </View>
-
-            <View style={styles.configField}>
-              <ThemedText type="small" style={styles.configLabel}>
-                Rep Range
-              </ThemedText>
-              <View style={styles.repRangeRow}>
-                <View style={styles.numberInput}>
-                  <Pressable
-                    onPress={() => onUpdate({ repsMin: Math.max(1, exercise.repsMin - 1) })}
-                    style={styles.numberButton}
-                  >
-                    <Feather name="minus" size={14} color={theme.text} />
-                  </Pressable>
-                  <ThemedText type="body" style={styles.numberValue}>
-                    {exercise.repsMin}
-                  </ThemedText>
-                  <Pressable
-                    onPress={() => onUpdate({ repsMin: Math.min(exercise.repsMax, exercise.repsMin + 1) })}
-                    style={styles.numberButton}
-                  >
-                    <Feather name="plus" size={14} color={theme.text} />
-                  </Pressable>
-                </View>
-                <ThemedText type="body">-</ThemedText>
-                <View style={styles.numberInput}>
-                  <Pressable
-                    onPress={() => onUpdate({ repsMax: Math.max(exercise.repsMin, exercise.repsMax - 1) })}
-                    style={styles.numberButton}
-                  >
-                    <Feather name="minus" size={14} color={theme.text} />
-                  </Pressable>
-                  <ThemedText type="body" style={styles.numberValue}>
-                    {exercise.repsMax}
-                  </ThemedText>
-                  <Pressable
-                    onPress={() => onUpdate({ repsMax: exercise.repsMax + 1 })}
-                    style={styles.numberButton}
-                  >
-                    <Feather name="plus" size={14} color={theme.text} />
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.configRow}>
-            <View style={styles.configField}>
-              <ThemedText type="small" style={styles.configLabel}>
-                Rest (seconds)
-              </ThemedText>
-              <View style={styles.restOptions}>
-                {[60, 90, 120, 180].map((seconds) => (
-                  <Pressable
-                    key={seconds}
-                    onPress={() => onUpdate({ restSeconds: seconds })}
-                    style={[
-                      styles.restOption,
-                      exercise.restSeconds === seconds && styles.restOptionActive,
-                    ]}
-                  >
-                    <ThemedText
-                      type="small"
-                      style={
-                        exercise.restSeconds === seconds
-                          ? { color: Colors.dark.primary }
-                          : undefined
-                      }
-                    >
-                      {seconds}s
-                    </ThemedText>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-
-            <View style={styles.configField}>
-              <ThemedText type="small" style={styles.configLabel}>
-                RPE Target
-              </ThemedText>
-              <View style={styles.rpeOptions}>
-                {[6, 7, 8, 9, 10].map((rpe) => (
-                  <Pressable
-                    key={rpe}
-                    onPress={() => onUpdate({ rpeTarget: exercise.rpeTarget === rpe ? null : rpe })}
-                    style={[
-                      styles.rpeOption,
-                      exercise.rpeTarget === rpe && styles.rpeOptionActive,
-                    ]}
-                  >
-                    <ThemedText
-                      type="small"
-                      style={
-                        exercise.rpeTarget === rpe
-                          ? { color: Colors.dark.primary }
-                          : undefined
-                      }
-                    >
-                      {rpe}
-                    </ThemedText>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.configField}>
-            <ThemedText type="small" style={styles.configLabel}>
-              Notes
-            </ThemedText>
-            <TextInput
-              value={exercise.notes}
-              onChangeText={(text) => onUpdate({ notes: text })}
-              placeholder="Add notes (e.g., 'use slow eccentric')"
-              placeholderTextColor={theme.textSecondary}
-              multiline
-              numberOfLines={3}
-              style={[
-                styles.configTextInput,
-                styles.configNotesInput,
-                { color: theme.text, borderColor: theme.divider },
-              ]}
-            />
-          </View>
-        </ScrollView>
-      </ThemedView>
-    </Modal>
   );
 }
 
