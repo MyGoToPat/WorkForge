@@ -695,6 +695,37 @@ Use ONLY exercises from the available list above. Match the exact exercise IDs.`
     }
   });
 
+  app.get("/api/cardio-stats/:userId", async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const sessions = await storage.getCardioSessions(userId);
+      
+      const totalSessions = sessions.length;
+      const totalDurationSeconds = sessions.reduce((sum, s) => sum + (s.durationSeconds || 0), 0);
+      const totalCalories = sessions.reduce((sum, s) => sum + (s.caloriesBurned || 0), 0);
+      const totalDistanceMeters = sessions.reduce((sum, s) => sum + (s.distanceMeters || 0), 0);
+      
+      const weekAgo = new Date();
+      weekAgo.setDate(weekAgo.getDate() - 7);
+      const thisWeekSessions = sessions.filter(s => new Date(s.startedAt) >= weekAgo);
+      const weekDurationSeconds = thisWeekSessions.reduce((sum, s) => sum + (s.durationSeconds || 0), 0);
+      const weekCalories = thisWeekSessions.reduce((sum, s) => sum + (s.caloriesBurned || 0), 0);
+      
+      res.json({
+        totalSessions,
+        totalDurationMinutes: Math.round(totalDurationSeconds / 60),
+        totalCalories,
+        totalDistanceKm: Math.round(totalDistanceMeters / 100) / 10,
+        weekSessions: thisWeekSessions.length,
+        weekDurationMinutes: Math.round(weekDurationSeconds / 60),
+        weekCalories,
+      });
+    } catch (error) {
+      console.error("Get cardio stats error:", error);
+      res.status(500).json({ error: "Failed to get cardio stats" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

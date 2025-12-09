@@ -17,6 +17,7 @@ import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
 import { useAuth } from "@/hooks/useAuth";
 import { Spacing, BorderRadius, Colors, Typography } from "@/constants/theme";
+import { getApiUrl } from "@/lib/query-client";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -53,6 +54,27 @@ interface SessionExercise {
   sets?: ExerciseSet[];
 }
 
+interface CardioSession {
+  id: string;
+  userId: string;
+  exerciseId: string;
+  startedAt: string;
+  durationSeconds: number;
+  distanceMeters?: number;
+  caloriesBurned?: number;
+  exerciseName?: string | null;
+}
+
+interface CombinedSession {
+  id: string;
+  type: "strength" | "cardio";
+  date: Date;
+  title: string;
+  subtitle: string;
+  icon: string;
+  iconColor: string;
+}
+
 export default function AnalyticsScreen() {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
@@ -74,7 +96,21 @@ export default function AnalyticsScreen() {
     enabled: !!user?.id,
   });
 
+  const { data: cardioSessionsData } = useQuery<CardioSession[]>({
+    queryKey: ["/api/cardio-sessions", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const baseUrl = getApiUrl();
+      const url = new URL(`/api/cardio-sessions?userId=${user.id}`, baseUrl);
+      const response = await fetch(url.toString(), { credentials: "include" });
+      if (!response.ok) return [];
+      return response.json();
+    },
+    enabled: !!user?.id,
+  });
+
   const sessions = sessionsData ?? [];
+  const cardioSessions = cardioSessionsData ?? [];
   const stats = gamificationData as any ?? {
     totalVolumeKg: 0,
     sessionsCompleted: 0,
@@ -174,6 +210,40 @@ export default function AnalyticsScreen() {
   const xpToNextLevel = 1000;
   const xpProgress = (currentLevelXp / xpToNextLevel) * 100;
 
+  const combinedHistory = useMemo((): CombinedSession[] => {
+    const combined: CombinedSession[] = [];
+
+    sessions.forEach((session) => {
+      if (session.status !== "completed") return;
+      const volume = parseFloat(session.totalVolumeKg || "0");
+      combined.push({
+        id: session.id,
+        type: "strength",
+        date: new Date(session.createdAt),
+        title: session.notes || "Strength Workout",
+        subtitle: volume > 0 ? `${Math.round(volume).toLocaleString()}kg lifted` : "Workout session",
+        icon: "trending-up",
+        iconColor: Colors.dark.primary,
+      });
+    });
+
+    cardioSessions.forEach((session: any) => {
+      const durationMins = Math.round((session.durationSeconds || 0) / 60);
+      const distanceKm = session.distanceMeters ? Math.round(session.distanceMeters / 100) / 10 : null;
+      combined.push({
+        id: session.id,
+        type: "cardio",
+        date: new Date(session.startedAt),
+        title: session.exerciseName || "Cardio Session",
+        subtitle: distanceKm ? `${distanceKm}km in ${durationMins}min` : `${durationMins} minutes`,
+        icon: "activity",
+        iconColor: Colors.dark.success,
+      });
+    });
+
+    return combined.sort((a, b) => b.date.getTime() - a.date.getTime()).slice(0, 10);
+  }, [sessions, cardioSessions]);
+
   return (
     <ThemedView style={styles.container}>
       <ScrollView
@@ -220,7 +290,7 @@ export default function AnalyticsScreen() {
           <Card style={styles.chartCard} elevation={1}>
             <View style={styles.chartHeader}>
               <ThemedText type="h4">Volume Lifted</ThemedText>
-              <ThemedText type="stat" style={styles.totalVolume}>
+              <ThemedText type="h3" style={styles.totalVolume}>
                 {Math.round(totalWeekVolume).toLocaleString()}kg
               </ThemedText>
             </View>
@@ -388,6 +458,55 @@ export default function AnalyticsScreen() {
               </View>
             </View>
           </Card>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(700)}>
+          <ThemedText type="h4" style={styles.sectionTitle}>
+            Workout History
+          </ThemedText>
+          {combinedHistory.length > 0 ? (
+            <View style={styles.historyList}>
+              {combinedHistory.map((item, index) => (
+                <Card key={item.id} style={styles.historyCard} elevation={1}>
+                  <View style={styles.historyRow}>
+                    <View style={[styles.historyIcon, { backgroundColor: item.iconColor + "20" }]}>
+                      <Feather name={item.icon as any} size={16} color={item.iconColor} />
+                    </View>
+                    <View style={styles.historyContent}>
+                      <ThemedText type="body" numberOfLines={1} style={styles.historyTitle}>
+                        {item.title}
+                      </ThemedText>
+                      <ThemedText type="small" style={styles.historySubtitle}>
+                        {item.subtitle}
+                      </ThemedText>
+                    </View>
+                    <View style={styles.historyMeta}>
+                      <ThemedText type="small" style={styles.historyDate}>
+                        {item.date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                      </ThemedText>
+                      <View style={[styles.historyBadge, { backgroundColor: item.type === "cardio" ? Colors.dark.success + "20" : Colors.dark.primary + "20" }]}>
+                        <ThemedText type="small" style={[styles.historyBadgeText, { color: item.type === "cardio" ? Colors.dark.success : Colors.dark.primary }]}>
+                          {item.type === "cardio" ? "Cardio" : "Strength"}
+                        </ThemedText>
+                      </View>
+                    </View>
+                  </View>
+                </Card>
+              ))}
+            </View>
+          ) : (
+            <Card style={styles.emptyHistoryCard} elevation={1}>
+              <View style={styles.emptyHistory}>
+                <Feather name="calendar" size={32} color={Colors.dark.textSecondary} />
+                <ThemedText type="body" style={styles.emptyText}>
+                  No workouts yet
+                </ThemedText>
+                <ThemedText type="small" style={styles.emptySubtext}>
+                  Complete your first session to see history
+                </ThemedText>
+              </View>
+            </Card>
+          )}
         </Animated.View>
       </ScrollView>
     </ThemedView>
@@ -603,5 +722,61 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     color: Colors.dark.textSecondary,
+  },
+  historyList: {
+    gap: Spacing.sm,
+    marginBottom: Spacing.xl,
+  },
+  historyCard: {
+    marginBottom: 0,
+  },
+  historyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+  },
+  historyIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  historyContent: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  historyTitle: {
+    fontWeight: "600",
+  },
+  historySubtitle: {
+    color: Colors.dark.textSecondary,
+  },
+  historyMeta: {
+    alignItems: "flex-end",
+    gap: Spacing.xs,
+  },
+  historyDate: {
+    color: Colors.dark.textSecondary,
+  },
+  historyBadge: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.xs,
+  },
+  historyBadgeText: {
+    fontSize: 10,
+    fontWeight: "600",
+  },
+  emptyHistoryCard: {
+    marginBottom: Spacing.xl,
+  },
+  emptyHistory: {
+    alignItems: "center",
+    padding: Spacing.xl,
+  },
+  emptySubtext: {
+    color: Colors.dark.textSecondary,
+    marginTop: Spacing.xs,
   },
 });

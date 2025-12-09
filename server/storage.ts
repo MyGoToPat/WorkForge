@@ -542,10 +542,28 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Cardio Sessions
-  async getCardioSessions(userId: string): Promise<CardioSession[]> {
-    return db.select().from(cardioSessions)
+  async getCardioSessions(userId: string): Promise<(CardioSession & { exerciseName: string | null })[]> {
+    const results = await db.select({
+      id: cardioSessions.id,
+      userId: cardioSessions.userId,
+      exerciseId: cardioSessions.exerciseId,
+      sessionId: cardioSessions.sessionId,
+      startedAt: cardioSessions.startedAt,
+      endedAt: cardioSessions.endedAt,
+      durationSeconds: cardioSessions.durationSeconds,
+      distanceMeters: cardioSessions.distanceMeters,
+      caloriesBurned: cardioSessions.caloriesBurned,
+      avgHeartRate: cardioSessions.avgHeartRate,
+      notes: cardioSessions.notes,
+      source: cardioSessions.source,
+      createdAt: cardioSessions.createdAt,
+      exerciseName: exerciseLibrary.name,
+    })
+      .from(cardioSessions)
+      .leftJoin(exerciseLibrary, eq(cardioSessions.exerciseId, exerciseLibrary.id))
       .where(eq(cardioSessions.userId, userId))
       .orderBy(desc(cardioSessions.createdAt));
+    return results;
   }
 
   async getCardioSession(id: string): Promise<CardioSession | undefined> {

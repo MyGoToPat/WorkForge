@@ -73,11 +73,16 @@ export default function DashboardScreen() {
     enabled: !!user?.id,
   });
 
+  const { data: cardioStatsData, refetch: refetchCardioStats } = useQuery({
+    queryKey: [`/api/cardio-stats/${user?.id}`],
+    enabled: !!user?.id,
+  });
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([refetchReadiness(), refetchGamification(), refetchSessions(), refetchMuscleVolume()]);
+    await Promise.all([refetchReadiness(), refetchGamification(), refetchSessions(), refetchMuscleVolume(), refetchCardioStats()]);
     setRefreshing(false);
-  }, [refetchReadiness, refetchGamification, refetchSessions, refetchMuscleVolume]);
+  }, [refetchReadiness, refetchGamification, refetchSessions, refetchMuscleVolume, refetchCardioStats]);
 
   const todayReadiness = readinessData as any;
   const hasReadinessToday = !!todayReadiness?.createdAt && 
@@ -99,6 +104,18 @@ export default function DashboardScreen() {
   const recentSessions = (sessionsData as any[])?.slice(0, 5) ?? [];
   const currentBlock = periodizationData as any;
   const muscleVolume = muscleVolumeData as any ?? {};
+  const cardioStats = cardioStatsData as any ?? {
+    totalSessions: 0,
+    totalDurationMinutes: 0,
+    totalCalories: 0,
+    weekSessions: 0,
+    weekDurationMinutes: 0,
+    weekCalories: 0,
+  };
+
+  const handleLogCardio = () => {
+    navigation.navigate("CardioLog");
+  };
 
   const getReadinessColor = () => {
     switch (colorState) {
@@ -326,7 +343,56 @@ export default function DashboardScreen() {
           </View>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(400)}>
+        <Animated.View entering={FadeInDown.delay(375)}>
+          <View style={styles.sectionHeader}>
+            <ThemedText type="h4" style={styles.sectionTitle}>
+              Cardio
+            </ThemedText>
+            <Pressable onPress={handleLogCardio}>
+              <View style={styles.logCardioButton}>
+                <Feather name="plus" size={14} color={Colors.dark.primary} />
+                <ThemedText type="small" style={styles.logCardioText}>
+                  Log Session
+                </ThemedText>
+              </View>
+            </Pressable>
+          </View>
+          <Card style={styles.cardioCard} elevation={1}>
+            <View style={styles.cardioStatsRow}>
+              <View style={styles.cardioStat}>
+                <Feather name="activity" size={20} color={Colors.dark.primary} />
+                <ThemedText type="h3" style={styles.cardioStatValue}>
+                  {cardioStats.weekSessions}
+                </ThemedText>
+                <ThemedText type="small" style={styles.cardioStatLabel}>
+                  This Week
+                </ThemedText>
+              </View>
+              <View style={styles.cardioStatDivider} />
+              <View style={styles.cardioStat}>
+                <Feather name="clock" size={20} color={Colors.dark.warning} />
+                <ThemedText type="h3" style={styles.cardioStatValue}>
+                  {cardioStats.weekDurationMinutes}m
+                </ThemedText>
+                <ThemedText type="small" style={styles.cardioStatLabel}>
+                  Duration
+                </ThemedText>
+              </View>
+              <View style={styles.cardioStatDivider} />
+              <View style={styles.cardioStat}>
+                <Feather name="zap" size={20} color={Colors.dark.danger} />
+                <ThemedText type="h3" style={styles.cardioStatValue}>
+                  {cardioStats.weekCalories}
+                </ThemedText>
+                <ThemedText type="small" style={styles.cardioStatLabel}>
+                  Calories
+                </ThemedText>
+              </View>
+            </View>
+          </Card>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(450)}>
           <ThemedText type="h4" style={styles.sectionTitle}>
             Weekly Volume
           </ThemedText>
@@ -335,7 +401,7 @@ export default function DashboardScreen() {
           </Card>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(500)}>
+        <Animated.View entering={FadeInDown.delay(525)}>
           <View style={styles.sectionHeader}>
             <ThemedText type="h4" style={styles.sectionTitle}>
               Recent Sessions
@@ -666,7 +732,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
-    backgroundColor: Colors.dark.elevated,
+    backgroundColor: Colors.dark.backgroundTertiary,
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.sm,
@@ -709,6 +775,44 @@ const styles = StyleSheet.create({
   },
   seeAllText: {
     color: Colors.dark.primary,
+  },
+  logCardioButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    backgroundColor: Colors.dark.primary + "20",
+    borderRadius: BorderRadius.sm,
+  },
+  logCardioText: {
+    color: Colors.dark.primary,
+    fontWeight: "600",
+  },
+  cardioCard: {
+    marginBottom: Spacing.xl,
+  },
+  cardioStatsRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
+    paddingVertical: Spacing.md,
+  },
+  cardioStat: {
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  cardioStatValue: {
+    fontWeight: "700",
+    marginTop: Spacing.xs,
+  },
+  cardioStatLabel: {
+    color: Colors.dark.textSecondary,
+  },
+  cardioStatDivider: {
+    width: 1,
+    height: 50,
+    backgroundColor: Colors.dark.divider,
   },
   statsRow: {
     flexDirection: "row",
