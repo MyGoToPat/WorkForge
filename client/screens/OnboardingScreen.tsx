@@ -36,7 +36,60 @@ const MOCK_CREDENTIALS = {
   password: "admin123",
 };
 
-const TOTAL_STEPS = 12;
+const TOTAL_STEPS = 16;
+
+const TRAINING_CHALLENGES = [
+  { id: "plateau", label: "I've hit a plateau" },
+  { id: "consistency", label: "Not consistent or too busy" },
+  { id: "recovery", label: "Poor recovery or bad sleep" },
+  { id: "motivation", label: "Lack of motivation" },
+  { id: "knowledge", label: "Unsure what actually works" },
+  { id: "injuries", label: "Struggling with pain or injuries" },
+  { id: "nutrition", label: "Poor nutrition habits" },
+];
+
+const CONDITION_SUGGESTIONS = [
+  "Shoulder pain",
+  "I'm pregnant",
+  "Travel often",
+  "Back pain",
+  "Knee issues",
+  "Limited time",
+];
+
+const generateNextWorkoutDates = () => {
+  const today = new Date();
+  const options: { id: string; label: string; value: string }[] = [];
+  
+  options.push({
+    id: "today",
+    label: "Today",
+    value: today.toISOString().split("T")[0],
+  });
+  
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  options.push({
+    id: "tomorrow",
+    label: "Tomorrow",
+    value: tomorrow.toISOString().split("T")[0],
+  });
+  
+  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  
+  for (let i = 2; i <= 6; i++) {
+    const date = new Date(today);
+    date.setDate(date.getDate() + i);
+    options.push({
+      id: `day_${i}`,
+      label: `${dayNames[date.getDay()]} ${monthNames[date.getMonth()]} ${date.getDate()}`,
+      value: date.toISOString().split("T")[0],
+    });
+  }
+  
+  return options;
+};
 
 const EXPERIENCE_LEVELS = [
   { id: "beginner", label: "Beginner", description: "New to strength training" },
@@ -111,6 +164,10 @@ type OnboardingData = {
   distanceUnit: "mi" | "km";
   referralCode: string;
   notificationsEnabled: boolean;
+  trainingConditions: string;
+  trainingChallenges: string[];
+  plannedStartDate: string;
+  healthKitEnabled: boolean;
 };
 
 export default function OnboardingScreen() {
@@ -141,6 +198,10 @@ export default function OnboardingScreen() {
     distanceUnit: "mi",
     referralCode: "",
     notificationsEnabled: false,
+    trainingConditions: "",
+    trainingChallenges: [],
+    plannedStartDate: generateNextWorkoutDates()[1].value,
+    healthKitEnabled: false,
   });
 
   const updateData = useCallback(<K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) => {
@@ -168,6 +229,23 @@ export default function OnboardingScreen() {
           ? filtered.filter(c => c !== condition)
           : [...filtered, condition]
       };
+    });
+  };
+
+  const toggleTrainingChallenge = (challengeId: string) => {
+    setOnboardingData(prev => ({
+      ...prev,
+      trainingChallenges: prev.trainingChallenges.includes(challengeId)
+        ? prev.trainingChallenges.filter(c => c !== challengeId)
+        : [...prev.trainingChallenges, challengeId]
+    }));
+  };
+
+  const appendConditionSuggestion = (suggestion: string) => {
+    setOnboardingData(prev => {
+      const currentText = prev.trainingConditions.trim();
+      const newText = currentText ? `${currentText}, ${suggestion.toLowerCase()}` : suggestion;
+      return { ...prev, trainingConditions: newText };
     });
   };
 
@@ -222,10 +300,14 @@ export default function OnboardingScreen() {
       case 5: return true;
       case 6: return true;
       case 7: return onboardingData.goals.length > 0;
-      case 8: return onboardingData.equipmentTier !== "";
+      case 8: return true;
       case 9: return true;
-      case 10: return true;
-      case 11: return email.trim().length > 0 && password.trim().length > 0;
+      case 10: return onboardingData.equipmentTier !== "";
+      case 11: return true;
+      case 12: return onboardingData.plannedStartDate !== "";
+      case 13: return true;
+      case 14: return true;
+      case 15: return email.trim().length > 0 && password.trim().length > 0;
       default: return false;
     }
   };
@@ -240,10 +322,14 @@ export default function OnboardingScreen() {
       case 5: return "Height & Weight";
       case 6: return "Sleep & Recovery";
       case 7: return "What are your goals?";
-      case 8: return "Equipment Access";
-      case 9: return "What units do you prefer?";
-      case 10: return "Stay on track";
-      case 11: return "Save your progress";
+      case 8: return "Training Conditions";
+      case 9: return "Training Challenges";
+      case 10: return "Equipment Access";
+      case 11: return "What units do you prefer?";
+      case 12: return "Next Workout";
+      case 13: return "Apple Health";
+      case 14: return "Stay on track";
+      case 15: return "Save your progress";
       default: return "";
     }
   };
@@ -258,10 +344,14 @@ export default function OnboardingScreen() {
       case 5: return "This will be used to tailor your training to your body. You can always update this.";
       case 6: return "Recovery is as important as training";
       case 7: return "Select all that apply";
-      case 8: return "What equipment do you have access to?";
-      case 9: return "To ensure Workout Forge displays values in your preferred units.";
-      case 10: return "Enable notifications to get workout reminders and coaching tips";
-      case 11: return "Create an account with Apple or your phone number to continue";
+      case 8: return "Any conditions that affect your training?";
+      case 9: return "What are your biggest training challenges?";
+      case 10: return "What equipment do you have access to?";
+      case 11: return "To ensure Workout Forge displays values in your preferred units.";
+      case 12: return "When are you planning to workout next?";
+      case 13: return "Connect to sync workouts and recovery data";
+      case 14: return "Enable notifications to get workout reminders and coaching tips";
+      case 15: return "Create an account with Apple or your phone number to continue";
       default: return "";
     }
   };
@@ -348,12 +438,27 @@ export default function OnboardingScreen() {
         );
       case 8:
         return (
+          <TrainingConditionsStep
+            conditions={onboardingData.trainingConditions}
+            onConditionsChange={(v) => updateData("trainingConditions", v)}
+            onSuggestionPress={appendConditionSuggestion}
+          />
+        );
+      case 9:
+        return (
+          <TrainingChallengesStep
+            selectedChallenges={onboardingData.trainingChallenges}
+            onToggle={toggleTrainingChallenge}
+          />
+        );
+      case 10:
+        return (
           <EquipmentStep
             selected={onboardingData.equipmentTier}
             onSelect={(tier) => updateData("equipmentTier", tier)}
           />
         );
-      case 9:
+      case 11:
         return (
           <UnitsStep
             weightUnit={onboardingData.weightUnit}
@@ -362,14 +467,28 @@ export default function OnboardingScreen() {
             onDistanceUnitChange={(v) => updateData("distanceUnit", v)}
           />
         );
-      case 10:
+      case 12:
+        return (
+          <NextWorkoutDateStep
+            selectedDate={onboardingData.plannedStartDate}
+            onSelect={(v) => updateData("plannedStartDate", v)}
+          />
+        );
+      case 13:
+        return (
+          <AppleHealthStep
+            enabled={onboardingData.healthKitEnabled}
+            onToggle={(v) => updateData("healthKitEnabled", v)}
+          />
+        );
+      case 14:
         return (
           <NotificationsStep
             enabled={onboardingData.notificationsEnabled}
             onToggle={(v) => updateData("notificationsEnabled", v)}
           />
         );
-      case 11:
+      case 15:
         return (
           <AccountStep
             email={email}
@@ -664,6 +783,180 @@ function GoalsStep({
             onPress={() => onToggle(goal.id)}
           />
         ))}
+      </View>
+    </Animated.View>
+  );
+}
+
+function TrainingConditionsStep({
+  conditions,
+  onConditionsChange,
+  onSuggestionPress,
+}: {
+  conditions: string;
+  onConditionsChange: (v: string) => void;
+  onSuggestionPress: (suggestion: string) => void;
+}) {
+  return (
+    <Animated.View entering={FadeInDown.delay(100)} style={styles.stepContent}>
+      <View style={styles.conditionsContainer}>
+        <TextInput
+          style={styles.conditionsInput}
+          placeholder="Type or tap suggestions below..."
+          placeholderTextColor={Colors.dark.textSecondary}
+          value={conditions}
+          onChangeText={onConditionsChange}
+          multiline
+          numberOfLines={4}
+          textAlignVertical="top"
+        />
+        <View style={styles.suggestionChipsContainer}>
+          {CONDITION_SUGGESTIONS.map((suggestion) => (
+            <Pressable
+              key={suggestion}
+              onPress={() => onSuggestionPress(suggestion)}
+              style={styles.suggestionChip}
+            >
+              <ThemedText type="small" style={styles.suggestionChipText}>
+                {suggestion}
+              </ThemedText>
+            </Pressable>
+          ))}
+        </View>
+        <ThemedText type="small" style={styles.conditionsHint}>
+          Share any physical limitations, lifestyle factors, or special circumstances that might affect your training.
+        </ThemedText>
+      </View>
+    </Animated.View>
+  );
+}
+
+function TrainingChallengesStep({
+  selectedChallenges,
+  onToggle,
+}: {
+  selectedChallenges: string[];
+  onToggle: (challengeId: string) => void;
+}) {
+  return (
+    <Animated.View entering={FadeInDown.delay(100)} style={styles.stepContent}>
+      <View style={styles.challengesContainer}>
+        {TRAINING_CHALLENGES.map((challenge) => (
+          <Pressable
+            key={challenge.id}
+            onPress={() => onToggle(challenge.id)}
+            style={[
+              styles.challengeItem,
+              selectedChallenges.includes(challenge.id) && styles.challengeItemSelected
+            ]}
+          >
+            <View style={[
+              styles.challengeCheckbox,
+              selectedChallenges.includes(challenge.id) && styles.challengeCheckboxSelected
+            ]}>
+              {selectedChallenges.includes(challenge.id) ? (
+                <Feather name="check" size={14} color={Colors.dark.text} />
+              ) : null}
+            </View>
+            <ThemedText type="body" style={styles.challengeLabel}>
+              {challenge.label}
+            </ThemedText>
+          </Pressable>
+        ))}
+        <ThemedText type="small" style={styles.challengesHint}>
+          Select all that apply. Pat will personalize your program based on these challenges.
+        </ThemedText>
+      </View>
+    </Animated.View>
+  );
+}
+
+function NextWorkoutDateStep({
+  selectedDate,
+  onSelect,
+}: {
+  selectedDate: string;
+  onSelect: (date: string) => void;
+}) {
+  const dateOptions = generateNextWorkoutDates();
+  
+  return (
+    <Animated.View entering={FadeInDown.delay(100)} style={styles.stepContent}>
+      <View style={styles.optionsListFull}>
+        {dateOptions.map((option) => (
+          <OptionButton
+            key={option.id}
+            label={option.label}
+            selected={selectedDate === option.value}
+            onPress={() => onSelect(option.value)}
+          />
+        ))}
+      </View>
+    </Animated.View>
+  );
+}
+
+function AppleHealthStep({
+  enabled,
+  onToggle,
+}: {
+  enabled: boolean;
+  onToggle: (enabled: boolean) => void;
+}) {
+  const isIOS = Platform.OS === "ios";
+  
+  return (
+    <Animated.View entering={FadeInDown.delay(100)} style={styles.stepContent}>
+      <View style={styles.healthContainer}>
+        <View style={styles.healthIcon}>
+          <Feather name="heart" size={48} color={Colors.dark.danger} />
+        </View>
+        {isIOS ? (
+          <>
+            <ThemedText type="body" style={styles.healthDescription}>
+              Connect Apple Health to sync workouts, track recovery metrics, and let Pat optimize your training based on real data.
+            </ThemedText>
+            <View style={styles.healthFeatures}>
+              <View style={styles.healthFeatureItem}>
+                <Feather name="activity" size={18} color={Colors.dark.onboardingAccent} />
+                <ThemedText type="small" style={styles.healthFeatureText}>Workouts</ThemedText>
+              </View>
+              <View style={styles.healthFeatureItem}>
+                <Feather name="moon" size={18} color={Colors.dark.onboardingAccent} />
+                <ThemedText type="small" style={styles.healthFeatureText}>Sleep</ThemedText>
+              </View>
+              <View style={styles.healthFeatureItem}>
+                <Feather name="heart" size={18} color={Colors.dark.onboardingAccent} />
+                <ThemedText type="small" style={styles.healthFeatureText}>Heart Rate</ThemedText>
+              </View>
+            </View>
+            <View style={styles.healthOptions}>
+              <OptionButton
+                label="Connect Apple Health"
+                selected={enabled}
+                onPress={() => onToggle(true)}
+              />
+              <OptionButton
+                label="Skip for Now"
+                selected={!enabled}
+                onPress={() => onToggle(false)}
+              />
+            </View>
+          </>
+        ) : (
+          <>
+            <ThemedText type="body" style={styles.healthDescription}>
+              Apple Health integration is available on iOS devices. You can connect it later in Settings when using the app on your iPhone.
+            </ThemedText>
+            <View style={styles.healthOptions}>
+              <OptionButton
+                label="Continue"
+                selected={true}
+                onPress={() => onToggle(false)}
+              />
+            </View>
+          </>
+        )}
       </View>
     </Animated.View>
   );
@@ -1580,5 +1873,113 @@ const styles = StyleSheet.create({
   },
   continueButton: {
     width: "100%",
+  },
+  conditionsContainer: {
+    gap: Spacing.lg,
+  },
+  conditionsInput: {
+    backgroundColor: Colors.dark.backgroundDefault,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.lg,
+    color: Colors.dark.text,
+    fontSize: Typography.body.fontSize,
+    minHeight: 120,
+    borderWidth: 1,
+    borderColor: Colors.dark.divider,
+  },
+  suggestionChipsContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+  },
+  suggestionChip: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderWidth: 1,
+    borderColor: Colors.dark.onboardingAccent,
+  },
+  suggestionChipText: {
+    color: Colors.dark.onboardingAccent,
+  },
+  conditionsHint: {
+    color: Colors.dark.textSecondary,
+    textAlign: "center",
+  },
+  challengesContainer: {
+    gap: Spacing.md,
+  },
+  challengeItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: Spacing.lg,
+    backgroundColor: Colors.dark.backgroundDefault,
+    borderRadius: BorderRadius.md,
+    borderWidth: 2,
+    borderColor: "transparent",
+    gap: Spacing.md,
+  },
+  challengeItemSelected: {
+    borderColor: Colors.dark.onboardingAccent,
+    backgroundColor: Colors.dark.backgroundSecondary,
+  },
+  challengeCheckbox: {
+    width: 24,
+    height: 24,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 2,
+    borderColor: Colors.dark.divider,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  challengeCheckboxSelected: {
+    backgroundColor: Colors.dark.onboardingAccent,
+    borderColor: Colors.dark.onboardingAccent,
+  },
+  challengeLabel: {
+    color: Colors.dark.text,
+    flex: 1,
+  },
+  challengesHint: {
+    color: Colors.dark.textSecondary,
+    textAlign: "center",
+    marginTop: Spacing.md,
+  },
+  healthContainer: {
+    alignItems: "center",
+    paddingTop: Spacing["2xl"],
+    gap: Spacing.lg,
+  },
+  healthIcon: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  healthDescription: {
+    textAlign: "center",
+    color: Colors.dark.textSecondary,
+    paddingHorizontal: Spacing.lg,
+  },
+  healthFeatures: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: Spacing.xl,
+    marginVertical: Spacing.md,
+  },
+  healthFeatureItem: {
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  healthFeatureText: {
+    color: Colors.dark.textSecondary,
+  },
+  healthOptions: {
+    width: "100%",
+    gap: Spacing.md,
+    marginTop: Spacing.lg,
   },
 });
