@@ -1,0 +1,834 @@
+# Cardio Tracking - Replit Implementation Instructions
+
+## Overview
+Add cardio tracking to the app with HealthKit integration, manual logging, mixed routines, and HIIT timer.
+
+---
+
+## PHASE 1: Database Schema Updates
+
+### 1.1 Update exercises table
+```sql
+-- Add exercise_type column
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS exercise_type VARCHAR(20) 
+  DEFAULT 'strength' CHECK (exercise_type IN ('strength', 'cardio', 'hybrid'));
+
+-- Add cardio-specific fields
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS default_duration_seconds INTEGER;
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS tracks_distance BOOLEAN DEFAULT false;
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS met_value DECIMAL(4,2); -- For calorie calculation
+```
+
+### 1.2 Update routine_exercises table
+```sql
+ALTER TABLE routine_exercises 
+  ADD COLUMN IF NOT EXISTS target_duration_seconds INTEGER,
+  ADD COLUMN IF NOT EXISTS target_distance_meters DECIMAL(10,2),
+  ADD COLUMN IF NOT EXISTS target_calories INTEGER,
+  ADD COLUMN IF NOT EXISTS intensity VARCHAR(20) CHECK (intensity IN ('easy', 'moderate', 'hard', 'intervals'));
+```
+
+### 1.3 Create cardio_sessions table
+```sql
+CREATE TABLE IF NOT EXISTS cardio_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  exercise_id UUID REFERENCES exercises(id),
+  workout_id UUID REFERENCES workouts(id), -- nullable for standalone cardio
+  source VARCHAR(50) NOT NULL DEFAULT 'manual', -- 'manual', 'healthkit', 'apple_watch'
+  source_workout_id VARCHAR(255), -- external ID for deduplication
+  started_at TIMESTAMPTZ NOT NULL,
+  ended_at TIMESTAMPTZ NOT NULL,
+  duration_seconds INTEGER NOT NULL,
+  distance_meters DECIMAL(10,2),
+  calories_burned INTEGER,
+  avg_heart_rate INTEGER,
+  max_heart_rate INTEGER,
+  avg_pace_seconds_per_km INTEGER,
+  elevation_gain_meters DECIMAL(8,2),
+  intensity VARCHAR(20),
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Index for querying user's cardio history
+CREATE INDEX IF NOT EXISTS idx_cardio_sessions_user_date 
+  ON cardio_sessions(user_id, started_at DESC);
+
+-- Unique constraint to prevent duplicate imports
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cardio_sessions_source 
+  ON cardio_sessions(user_id, source, source_workout_id) 
+  WHERE source_workout_id IS NOT NULL;
+```
+
+### 1.4 Create hiit_templates table
+```sql
+CREATE TABLE IF NOT EXISTS hiit_templates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE, -- null = system template
+  name VARCHAR(100) NOT NULL,
+  type VARCHAR(20) NOT NULL CHECK (type IN ('tabata', 'emom', 'amrap', 'custom')),
+  rounds INTEGER NOT NULL DEFAULT 8,
+  work_seconds INTEGER NOT NULL DEFAULT 20,
+  rest_seconds INTEGER NOT NULL DEFAULT 10,
+  exercises JSONB DEFAULT '[]', -- array of {exerciseId, name}
+  is_system BOOLEAN DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+---
+
+## PHASE 2: Add Cardio Exercises to Library
+
+### 2.1 Seed cardio exercises
+```typescript
+const cardioExercises = [
+  // Machine Cardio
+  { name: 'Treadmill Running', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 9.8, defaultDurationSeconds: 1800 },
+  { name: 'Treadmill Walking', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 3.5, defaultDurationSeconds: 1800 },
+  { name: 'Treadmill Incline Walk', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 6.0, defaultDurationSeconds: 1800 },
+  { name: 'Stationary Bike', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.0, defaultDurationSeconds: 1800 },
+  { name: 'Rowing Machine', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.0, defaultDurationSeconds: 1200 },
+  { name: 'Elliptical', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 5.0, defaultDurationSeconds: 1800 },
+  { name: 'Stair Climber', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 9.0, defaultDurationSeconds: 1200 },
+  { name: 'Assault Bike', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 10.5, defaultDurationSeconds: 600 },
+  { name: 'Ski Erg', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.5, defaultDurationSeconds: 900 },
+  
+  // Bodyweight Cardio
+  { name: 'Jump Rope', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 11.0, defaultDurationSeconds: 600 },
+  { name: 'Burpees', equipment: 'bodyweight', exerciseType: 'hybrid', primaryMuscle: 'cardio', tracksDistance: false, metValue: 8.0 },
+  { name: 'Box Jumps', equipment: 'bodyweight', exerciseType: 'hybrid', primaryMuscle: 'quadriceps', tracksDistance: false, metValue: 8.0 },
+  { name: 'Mountain Climbers', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 8.0, defaultDurationSeconds: 60 },
+  { name: 'High Knees', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 7.0, defaultDurationSeconds: 60 },
+  { name: 'Jumping Jacks', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 7.0, defaultDurationSeconds: 60 },
+  { name: 'Battle Ropes', equipment: 'other', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 10.3, defaultDurationSeconds: 300 },
+  { name: 'Sled Push', equipment: 'other', exerciseType: 'hybrid', primaryMuscle: 'quadriceps', tracksDistance: true, metValue: 8.0 },
+  
+  // Outdoor (for manual logging)
+  { name: 'Outdoor Running', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 9.8, defaultDurationSeconds: 1800 },
+  { name: 'Outdoor Cycling', equipment: 'other', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.5, defaultDurationSeconds: 2700 },
+  { name: 'Swimming', equipment: 'other', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 8.0, defaultDurationSeconds: 1800 },
+  { name: 'Hiking', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 6.0, defaultDurationSeconds: 3600 },
+];
+```
+
+### 2.2 Add "Cardio" to muscle filter
+In `LibraryScreen.tsx`, add 'Cardio' to muscle filters:
+```typescript
+const muscleFilters = [
+  'All', 'Chest', 'Back', 'Shoulders', 'Quadriceps', 'Hamstrings', 
+  'Glutes', 'Calves', 'Biceps', 'Triceps', 'Core', 'Forearms', 'Cardio'
+];
+```
+
+---
+
+## PHASE 3: TypeScript Types
+
+### 3.1 Add to shared/schema.ts
+```typescript
+// Exercise type enum
+export const exerciseTypes = ['strength', 'cardio', 'hybrid'] as const;
+export type ExerciseType = typeof exerciseTypes[number];
+
+// Cardio intensity
+export const cardioIntensities = ['easy', 'moderate', 'hard', 'intervals'] as const;
+export type CardioIntensity = typeof cardioIntensities[number];
+
+// Cardio session type
+export interface CardioSession {
+  id: string;
+  userId: string;
+  exerciseId: string | null;
+  workoutId: string | null;
+  source: 'manual' | 'healthkit' | 'apple_watch';
+  sourceWorkoutId: string | null;
+  startedAt: Date;
+  endedAt: Date;
+  durationSeconds: number;
+  distanceMeters: number | null;
+  caloriesBurned: number | null;
+  avgHeartRate: number | null;
+  maxHeartRate: number | null;
+  avgPaceSecondsPerKm: number | null;
+  elevationGainMeters: number | null;
+  intensity: CardioIntensity | null;
+  notes: string | null;
+  createdAt: Date;
+  // Joined fields
+  exerciseName?: string;
+}
+
+// HIIT template type
+export interface HIITTemplate {
+  id: string;
+  userId: string | null;
+  name: string;
+  type: 'tabata' | 'emom' | 'amrap' | 'custom';
+  rounds: number;
+  workSeconds: number;
+  restSeconds: number;
+  exercises: Array<{ exerciseId: string; name: string }>;
+  isSystem: boolean;
+  createdAt: Date;
+}
+```
+
+---
+
+## PHASE 4: UI Components
+
+### 4.1 CardioLogScreen.tsx
+New screen for logging cardio manually.
+
+```typescript
+// client/screens/CardioLogScreen.tsx
+import React, { useState } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, TextInput } from 'react-native';
+
+interface CardioLogScreenProps {
+  onSave: (session: Partial<CardioSession>) => void;
+  onCancel: () => void;
+}
+
+export function CardioLogScreen({ onSave, onCancel }: CardioLogScreenProps) {
+  const [exerciseType, setExerciseType] = useState('Treadmill Running');
+  const [durationMinutes, setDurationMinutes] = useState('30');
+  const [distance, setDistance] = useState('');
+  const [calories, setCalories] = useState('');
+  const [intensity, setIntensity] = useState<CardioIntensity>('moderate');
+  const [notes, setNotes] = useState('');
+
+  // Auto-calculate calories based on MET, weight, duration
+  const calculateCalories = () => {
+    const userWeight = 70; // TODO: get from user profile
+    const met = 9.8; // TODO: get from selected exercise
+    const hours = parseInt(durationMinutes) / 60;
+    return Math.round(met * userWeight * hours);
+  };
+
+  return (
+    <ScrollView className="flex-1 bg-gray-900 p-4">
+      {/* Exercise Type Picker */}
+      <Text className="text-white text-lg mb-2">Activity Type</Text>
+      <ExercisePicker 
+        filter="cardio" 
+        selected={exerciseType}
+        onSelect={setExerciseType}
+      />
+
+      {/* Duration */}
+      <Text className="text-white text-lg mt-4 mb-2">Duration</Text>
+      <View className="flex-row items-center">
+        <TextInput
+          className="bg-gray-800 text-white p-3 rounded-lg w-20 text-center text-xl"
+          value={durationMinutes}
+          onChangeText={setDurationMinutes}
+          keyboardType="numeric"
+        />
+        <Text className="text-gray-400 ml-2">minutes</Text>
+      </View>
+
+      {/* Distance (optional) */}
+      <Text className="text-white text-lg mt-4 mb-2">Distance (optional)</Text>
+      <View className="flex-row items-center">
+        <TextInput
+          className="bg-gray-800 text-white p-3 rounded-lg w-20 text-center"
+          value={distance}
+          onChangeText={setDistance}
+          keyboardType="decimal-pad"
+          placeholder="0.0"
+          placeholderTextColor="#666"
+        />
+        <Text className="text-gray-400 ml-2">km</Text>
+      </View>
+
+      {/* Calories */}
+      <Text className="text-white text-lg mt-4 mb-2">Calories</Text>
+      <View className="flex-row items-center">
+        <TextInput
+          className="bg-gray-800 text-white p-3 rounded-lg w-24 text-center"
+          value={calories || calculateCalories().toString()}
+          onChangeText={setCalories}
+          keyboardType="numeric"
+        />
+        <Text className="text-gray-400 ml-2">kcal</Text>
+        <TouchableOpacity 
+          className="ml-2 bg-gray-700 px-3 py-2 rounded"
+          onPress={() => setCalories(calculateCalories().toString())}
+        >
+          <Text className="text-blue-400">Auto</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Intensity */}
+      <Text className="text-white text-lg mt-4 mb-2">Intensity</Text>
+      <View className="flex-row gap-2">
+        {['easy', 'moderate', 'hard'].map((level) => (
+          <TouchableOpacity
+            key={level}
+            className={`px-4 py-2 rounded-full ${
+              intensity === level ? 'bg-blue-600' : 'bg-gray-800'
+            }`}
+            onPress={() => setIntensity(level as CardioIntensity)}
+          >
+            <Text className="text-white capitalize">{level}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* Notes */}
+      <Text className="text-white text-lg mt-4 mb-2">Notes</Text>
+      <TextInput
+        className="bg-gray-800 text-white p-3 rounded-lg"
+        value={notes}
+        onChangeText={setNotes}
+        placeholder="How did it feel?"
+        placeholderTextColor="#666"
+        multiline
+      />
+
+      {/* Save Button */}
+      <TouchableOpacity
+        className="bg-green-600 p-4 rounded-lg mt-6"
+        onPress={() => onSave({
+          durationSeconds: parseInt(durationMinutes) * 60,
+          distanceMeters: distance ? parseFloat(distance) * 1000 : null,
+          caloriesBurned: parseInt(calories) || calculateCalories(),
+          intensity,
+          notes,
+        })}
+      >
+        <Text className="text-white text-center text-lg font-bold">
+          Save Cardio Session
+        </Text>
+      </TouchableOpacity>
+    </ScrollView>
+  );
+}
+```
+
+### 4.2 Update WorkoutHistoryScreen
+Show cardio sessions alongside strength workouts:
+
+```typescript
+// In workout history, combine both types
+const allActivities = [
+  ...workouts.map(w => ({ ...w, type: 'strength' as const })),
+  ...cardioSessions.map(c => ({ ...c, type: 'cardio' as const })),
+].sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+```
+
+### 4.3 CardioSessionCard component
+```typescript
+// client/components/CardioSessionCard.tsx
+export function CardioSessionCard({ session }: { session: CardioSession }) {
+  const formatDuration = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const formatPace = (secondsPerKm: number | null) => {
+    if (!secondsPerKm) return null;
+    const mins = Math.floor(secondsPerKm / 60);
+    const secs = secondsPerKm % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')} /km`;
+  };
+
+  return (
+    <View className="bg-gray-800 rounded-lg p-4 mb-2">
+      <View className="flex-row justify-between items-center">
+        <View className="flex-row items-center">
+          <Text className="text-2xl mr-2">🏃</Text>
+          <Text className="text-white font-semibold">{session.exerciseName}</Text>
+        </View>
+        <Text className="text-gray-400">
+          {formatDuration(session.durationSeconds)}
+        </Text>
+      </View>
+      
+      <View className="flex-row mt-2 gap-4">
+        {session.distanceMeters && (
+          <View>
+            <Text className="text-gray-500 text-xs">Distance</Text>
+            <Text className="text-white">
+              {(session.distanceMeters / 1000).toFixed(2)} km
+            </Text>
+          </View>
+        )}
+        {session.caloriesBurned && (
+          <View>
+            <Text className="text-gray-500 text-xs">Calories</Text>
+            <Text className="text-orange-400">{session.caloriesBurned} kcal</Text>
+          </View>
+        )}
+        {session.avgHeartRate && (
+          <View>
+            <Text className="text-gray-500 text-xs">Avg HR</Text>
+            <Text className="text-red-400">{session.avgHeartRate} bpm</Text>
+          </View>
+        )}
+        {session.avgPaceSecondsPerKm && (
+          <View>
+            <Text className="text-gray-500 text-xs">Pace</Text>
+            <Text className="text-blue-400">{formatPace(session.avgPaceSecondsPerKm)}</Text>
+          </View>
+        )}
+      </View>
+
+      {session.source !== 'manual' && (
+        <Text className="text-gray-600 text-xs mt-2">
+          Imported from {session.source === 'healthkit' ? 'Apple Health' : session.source}
+        </Text>
+      )}
+    </View>
+  );
+}
+```
+
+---
+
+## PHASE 5: Cardio in Routine Builder
+
+### 5.1 Update ManualRoutineBuilderScreen
+When adding exercise, check if it's cardio and show duration input instead of sets/reps:
+
+```typescript
+// In the exercise config section:
+{exercise.exerciseType === 'cardio' ? (
+  // Cardio config
+  <View>
+    <Text className="text-white">Target Duration</Text>
+    <View className="flex-row items-center">
+      <TextInput
+        className="bg-gray-800 text-white p-2 rounded w-16 text-center"
+        value={String(Math.floor(config.targetDurationSeconds / 60))}
+        onChangeText={(v) => updateConfig({ targetDurationSeconds: parseInt(v) * 60 })}
+        keyboardType="numeric"
+      />
+      <Text className="text-gray-400 ml-2">min</Text>
+    </View>
+    
+    {exercise.tracksDistance && (
+      <>
+        <Text className="text-white mt-2">Target Distance (optional)</Text>
+        <View className="flex-row items-center">
+          <TextInput
+            className="bg-gray-800 text-white p-2 rounded w-20 text-center"
+            value={config.targetDistanceMeters ? String(config.targetDistanceMeters / 1000) : ''}
+            onChangeText={(v) => updateConfig({ targetDistanceMeters: parseFloat(v) * 1000 })}
+            keyboardType="decimal-pad"
+            placeholder="0.0"
+          />
+          <Text className="text-gray-400 ml-2">km</Text>
+        </View>
+      </>
+    )}
+  </View>
+) : (
+  // Strength config (existing sets/reps UI)
+  <View>...</View>
+)}
+```
+
+---
+
+## PHASE 6: HIIT Timer
+
+### 6.1 HIITTimerScreen.tsx
+```typescript
+// client/screens/HIITTimerScreen.tsx
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, TouchableOpacity, Vibration } from 'react-native';
+import { Audio } from 'expo-av';
+
+interface HIITTimerProps {
+  template: HIITTemplate;
+  onComplete: (totalDuration: number) => void;
+}
+
+export function HIITTimerScreen({ template, onComplete }: HIITTimerProps) {
+  const [currentRound, setCurrentRound] = useState(1);
+  const [isWork, setIsWork] = useState(true);
+  const [timeLeft, setTimeLeft] = useState(template.workSeconds);
+  const [isRunning, setIsRunning] = useState(false);
+  const [totalElapsed, setTotalElapsed] = useState(0);
+  const intervalRef = useRef<NodeJS.Timeout>();
+
+  useEffect(() => {
+    if (isRunning && timeLeft > 0) {
+      intervalRef.current = setInterval(() => {
+        setTimeLeft((t) => t - 1);
+        setTotalElapsed((t) => t + 1);
+      }, 1000);
+    } else if (timeLeft === 0) {
+      // Phase complete
+      Vibration.vibrate(500);
+      playBeep();
+      
+      if (isWork) {
+        // Switch to rest
+        setIsWork(false);
+        setTimeLeft(template.restSeconds);
+      } else {
+        // Switch to work or next round
+        if (currentRound < template.rounds) {
+          setCurrentRound((r) => r + 1);
+          setIsWork(true);
+          setTimeLeft(template.workSeconds);
+        } else {
+          // Workout complete
+          setIsRunning(false);
+          onComplete(totalElapsed);
+        }
+      }
+    }
+    
+    return () => clearInterval(intervalRef.current);
+  }, [isRunning, timeLeft]);
+
+  const playBeep = async () => {
+    const { sound } = await Audio.Sound.createAsync(
+      require('../assets/beep.mp3')
+    );
+    await sound.playAsync();
+  };
+
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  return (
+    <View className={`flex-1 items-center justify-center ${isWork ? 'bg-green-900' : 'bg-red-900'}`}>
+      {/* Phase indicator */}
+      <Text className="text-white text-3xl font-bold mb-4">
+        {isWork ? 'WORK' : 'REST'}
+      </Text>
+      
+      {/* Timer */}
+      <Text className="text-white text-8xl font-bold">
+        {formatTime(timeLeft)}
+      </Text>
+      
+      {/* Round counter */}
+      <Text className="text-white text-2xl mt-4">
+        Round {currentRound} / {template.rounds}
+      </Text>
+      
+      {/* Current exercise (if specified) */}
+      {template.exercises.length > 0 && (
+        <Text className="text-white text-xl mt-4">
+          {template.exercises[(currentRound - 1) % template.exercises.length]?.name}
+        </Text>
+      )}
+      
+      {/* Controls */}
+      <View className="flex-row gap-4 mt-8">
+        <TouchableOpacity
+          className={`px-8 py-4 rounded-lg ${isRunning ? 'bg-yellow-600' : 'bg-green-600'}`}
+          onPress={() => setIsRunning(!isRunning)}
+        >
+          <Text className="text-white text-xl font-bold">
+            {isRunning ? 'PAUSE' : 'START'}
+          </Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity
+          className="bg-gray-600 px-8 py-4 rounded-lg"
+          onPress={() => {
+            setIsRunning(false);
+            setCurrentRound(1);
+            setIsWork(true);
+            setTimeLeft(template.workSeconds);
+            setTotalElapsed(0);
+          }}
+        >
+          <Text className="text-white text-xl">RESET</Text>
+        </TouchableOpacity>
+      </View>
+      
+      {/* Total time */}
+      <Text className="text-gray-400 mt-8">
+        Total: {formatTime(totalElapsed)}
+      </Text>
+    </View>
+  );
+}
+```
+
+### 6.2 Seed system HIIT templates
+```typescript
+const systemHIITTemplates = [
+  {
+    name: 'Tabata',
+    type: 'tabata',
+    rounds: 8,
+    workSeconds: 20,
+    restSeconds: 10,
+    exercises: [],
+    isSystem: true,
+  },
+  {
+    name: '30/30 Intervals',
+    type: 'custom',
+    rounds: 10,
+    workSeconds: 30,
+    restSeconds: 30,
+    exercises: [],
+    isSystem: true,
+  },
+  {
+    name: 'EMOM 10',
+    type: 'emom',
+    rounds: 10,
+    workSeconds: 60,
+    restSeconds: 0,
+    exercises: [],
+    isSystem: true,
+  },
+  {
+    name: '40/20 Fat Burner',
+    type: 'custom',
+    rounds: 8,
+    workSeconds: 40,
+    restSeconds: 20,
+    exercises: [],
+    isSystem: true,
+  },
+];
+```
+
+---
+
+## PHASE 7: HealthKit Integration (iOS)
+
+### 7.1 Add HealthKit permissions
+In `ios/App/Info.plist`:
+```xml
+<key>NSHealthShareUsageDescription</key>
+<string>We sync your workouts from Apple Health to show all your activity in one place.</string>
+<key>NSHealthUpdateUsageDescription</key>
+<string>We save your logged workouts to Apple Health.</string>
+```
+
+### 7.2 HealthKit service
+```typescript
+// client/services/healthkit.ts
+import { Platform } from 'react-native';
+import AppleHealthKit, { 
+  HealthKitPermissions,
+  HealthValue 
+} from 'react-native-health';
+
+const permissions: HealthKitPermissions = {
+  permissions: {
+    read: [
+      AppleHealthKit.Constants.Permissions.Workout,
+      AppleHealthKit.Constants.Permissions.HeartRate,
+      AppleHealthKit.Constants.Permissions.ActiveEnergyBurned,
+      AppleHealthKit.Constants.Permissions.DistanceWalkingRunning,
+      AppleHealthKit.Constants.Permissions.DistanceCycling,
+    ],
+    write: [
+      AppleHealthKit.Constants.Permissions.Workout,
+    ],
+  },
+};
+
+export async function requestHealthKitPermissions(): Promise<boolean> {
+  if (Platform.OS !== 'ios') return false;
+  
+  return new Promise((resolve) => {
+    AppleHealthKit.initHealthKit(permissions, (error) => {
+      resolve(!error);
+    });
+  });
+}
+
+export async function fetchRecentWorkouts(days: number = 7): Promise<CardioSession[]> {
+  if (Platform.OS !== 'ios') return [];
+  
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - days);
+  
+  return new Promise((resolve) => {
+    AppleHealthKit.getSamples({
+      typeIdentifier: 'HKWorkoutTypeIdentifier',
+      startDate: startDate.toISOString(),
+      endDate: new Date().toISOString(),
+    }, (error, results) => {
+      if (error || !results) {
+        resolve([]);
+        return;
+      }
+      
+      const sessions: CardioSession[] = results.map((workout: any) => ({
+        source: 'healthkit',
+        sourceWorkoutId: workout.uuid,
+        startedAt: new Date(workout.startDate),
+        endedAt: new Date(workout.endDate),
+        durationSeconds: workout.duration,
+        distanceMeters: workout.totalDistance,
+        caloriesBurned: workout.totalEnergyBurned,
+        avgHeartRate: null, // Fetch separately if needed
+        exerciseName: mapWorkoutType(workout.workoutActivityType),
+      }));
+      
+      resolve(sessions);
+    });
+  });
+}
+
+function mapWorkoutType(type: number): string {
+  const typeMap: Record<number, string> = {
+    37: 'Running',
+    13: 'Cycling',
+    52: 'Walking',
+    24: 'Hiking',
+    46: 'Swimming',
+    25: 'HIIT',
+    20: 'Elliptical',
+    35: 'Rowing',
+    // Add more as needed
+  };
+  return typeMap[type] || 'Workout';
+}
+```
+
+### 7.3 Sync on app open
+```typescript
+// In App.tsx or main screen
+useEffect(() => {
+  const syncHealthKit = async () => {
+    const hasPermission = await requestHealthKitPermissions();
+    if (hasPermission) {
+      const workouts = await fetchRecentWorkouts(7);
+      // Send to server to save, deduplicating by sourceWorkoutId
+      await api.syncHealthKitWorkouts(workouts);
+    }
+  };
+  
+  syncHealthKit();
+}, []);
+```
+
+---
+
+## PHASE 8: API Endpoints
+
+### 8.1 Add to server/routes.ts
+```typescript
+// Cardio sessions
+app.get('/api/cardio-sessions', authenticateToken, async (req, res) => {
+  const sessions = await db.query(`
+    SELECT cs.*, e.name as exercise_name 
+    FROM cardio_sessions cs
+    LEFT JOIN exercises e ON cs.exercise_id = e.id
+    WHERE cs.user_id = $1
+    ORDER BY cs.started_at DESC
+    LIMIT 50
+  `, [req.user.id]);
+  res.json(sessions.rows);
+});
+
+app.post('/api/cardio-sessions', authenticateToken, async (req, res) => {
+  const session = await db.query(`
+    INSERT INTO cardio_sessions (
+      user_id, exercise_id, workout_id, source, source_workout_id,
+      started_at, ended_at, duration_seconds, distance_meters,
+      calories_burned, avg_heart_rate, max_heart_rate,
+      avg_pace_seconds_per_km, intensity, notes
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+    ON CONFLICT (user_id, source, source_workout_id) 
+    WHERE source_workout_id IS NOT NULL
+    DO NOTHING
+    RETURNING *
+  `, [/* params */]);
+  res.json(session.rows[0]);
+});
+
+// Bulk sync from HealthKit
+app.post('/api/cardio-sessions/sync', authenticateToken, async (req, res) => {
+  const { sessions } = req.body;
+  let imported = 0;
+  
+  for (const session of sessions) {
+    const result = await db.query(`
+      INSERT INTO cardio_sessions (...)
+      ON CONFLICT (user_id, source, source_workout_id) DO NOTHING
+      RETURNING id
+    `, [req.user.id, ...sessionParams]);
+    
+    if (result.rows.length > 0) imported++;
+  }
+  
+  res.json({ imported, total: sessions.length });
+});
+
+// HIIT templates
+app.get('/api/hiit-templates', authenticateToken, async (req, res) => {
+  const templates = await db.query(`
+    SELECT * FROM hiit_templates 
+    WHERE user_id = $1 OR is_system = true
+    ORDER BY is_system DESC, created_at DESC
+  `, [req.user.id]);
+  res.json(templates.rows);
+});
+
+app.post('/api/hiit-templates', authenticateToken, async (req, res) => {
+  const { name, type, rounds, workSeconds, restSeconds, exercises } = req.body;
+  const template = await db.query(`
+    INSERT INTO hiit_templates (user_id, name, type, rounds, work_seconds, rest_seconds, exercises)
+    VALUES ($1, $2, $3, $4, $5, $6, $7)
+    RETURNING *
+  `, [req.user.id, name, type, rounds, workSeconds, restSeconds, JSON.stringify(exercises)]);
+  res.json(template.rows[0]);
+});
+```
+
+---
+
+## Navigation Updates
+
+Add to main tab navigator or workout screens:
+```typescript
+// New screens to add:
+// 1. CardioLogScreen - for manual cardio logging
+// 2. HIITTimerScreen - for interval workouts
+// 3. CardioHistoryScreen - or integrate into existing history
+
+// Add "Log Cardio" button to workout history or home screen
+// Add "HIIT Timer" to workout options
+```
+
+---
+
+## Verification Checklist
+
+### Database
+- [ ] exercises table has exercise_type column
+- [ ] routine_exercises has duration/distance columns
+- [ ] cardio_sessions table created
+- [ ] hiit_templates table created
+- [ ] 20+ cardio exercises seeded
+
+### UI
+- [ ] "Cardio" filter chip in Library
+- [ ] CardioLogScreen for manual entry
+- [ ] Cardio sessions show in workout history
+- [ ] Routine builder handles cardio exercises
+- [ ] HIIT timer works with audio cues
+
+### HealthKit
+- [ ] Permission request on first launch
+- [ ] Auto-import workouts from Apple Health
+- [ ] Deduplication works (no double-imports)
+
+### Pat AI
+- [ ] Pat can suggest cardio in routines
+- [ ] "Add HIIT finisher" works

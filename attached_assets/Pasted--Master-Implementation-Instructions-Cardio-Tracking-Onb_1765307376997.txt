@@ -1,0 +1,526 @@
+# Master Implementation Instructions: Cardio Tracking + Onboarding Updates
+
+> **IMPORTANT:** This is ONE consolidated document. Follow phases in order.
+
+---
+
+## Pre-Implementation Answers
+
+**Q: HealthKit - implement or skip?**
+A: Implement. But Apple Health onboarding screen ALREADY EXISTS in the app. Just ADD workout permissions to existing flow. Don't build separate HealthKit integration.
+
+**Q: Unit preferences for distance?**
+A: Use existing setting. `imperial` = miles, `metric` = km. No new setting needed.
+
+**Q: Calorie calculation?**
+A: Auto-calculate from MET × user weight × duration. Display calculated value but make it editable (user can override).
+
+---
+
+## Protection Strategy (DO NOT MODIFY)
+
+These features work. Do not change them:
+- 180 strength exercises (add new rows, don't modify)
+- Manual Routine Builder strength flow
+- Pat AI routine generation
+- Favorites system
+- Library filters (only ADD "Cardio" chip)
+- Templates (PPL, Upper/Lower, etc.)
+- Sessions & Set logging for strength
+
+---
+
+# PHASE 1: Database Schema Updates
+
+## 1.1 Add columns to exercises table
+
+```sql
+-- Add exercise_type column (existing exercises default to 'strength')
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS exercise_type VARCHAR(20) 
+  DEFAULT 'strength' CHECK (exercise_type IN ('strength', 'cardio', 'hybrid'));
+
+-- Add cardio-specific fields
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS default_duration_seconds INTEGER;
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS tracks_distance BOOLEAN DEFAULT false;
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS met_value DECIMAL(4,2);
+```
+
+## 1.2 Add columns to routine_exercises table
+
+```sql
+ALTER TABLE routine_exercises 
+  ADD COLUMN IF NOT EXISTS target_duration_seconds INTEGER,
+  ADD COLUMN IF NOT EXISTS target_distance_meters DECIMAL(10,2),
+  ADD COLUMN IF NOT EXISTS target_calories INTEGER,
+  ADD COLUMN IF NOT EXISTS intensity VARCHAR(20) CHECK (intensity IN ('easy', 'moderate', 'hard', 'intervals'));
+```
+
+## 1.3 Add columns to user_profiles table (for new onboarding)
+
+```sql
+ALTER TABLE user_profiles 
+  ADD COLUMN IF NOT EXISTS planned_start_date DATE,
+  ADD COLUMN IF NOT EXISTS training_conditions TEXT,
+  ADD COLUMN IF NOT EXISTS training_challenges TEXT[];
+```
+
+## 1.4 Create cardio_sessions table
+
+```sql
+CREATE TABLE IF NOT EXISTS cardio_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  exercise_id UUID REFERENCES exercises(id),
+  workout_id UUID REFERENCES workouts(id),
+  source VARCHAR(50) NOT NULL DEFAULT 'manual',
+  source_workout_id VARCHAR(255),
+  started_at TIMESTAMPTZ NOT NULL,
+  ended_at TIMESTAMPTZ NOT NULL,
+  duration_seconds INTEGER NOT NULL,
+  distance_meters DECIMAL(10,2),
+  calories_burned INTEGER,
+  avg_heart_rate INTEGER,
+  max_heart_rate INTEGER,
+  avg_pace_seconds_per_km INTEGER,
+  elevation_gain_meters DECIMAL(8,2),
+  intensity VARCHAR(20),
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_cardio_sessions_user_date 
+  ON cardio_sessions(user_id, started_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cardio_sessions_source 
+  ON cardio_sessions(user_id, source, source_workout_id) 
+  WHERE source_workout_id IS NOT NULL;
+```
+
+## 1.5 Create hiit_templates table
+
+```sql
+CREATE TABLE IF NOT EXISTS hiit_templates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  name VARCHAR(100) NOT NULL,
+  type VARCHAR(20) NOT NULL CHECK (type IN ('tabata', 'emom', 'amrap', 'custom')),
+  rounds INTEGER NOT NULL DEFAULT 8,
+  work_seconds INTEGER NOT NULL DEFAULT 20,
+  rest_seconds INTEGER NOT NULL DEFAULT 10,
+  exercises JSONB DEFAULT '[]',
+  is_system BOOLEAN DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+---
+
+# PHASE 2: Fix Apple Health Permissions
+
+**The Apple Health onboarding screen already exists.** Update it to request workout data.
+
+## 2.1 Update HealthKit permissions
+
+Find the existing HealthKit permission request and ADD these:
+
+```typescript
+const permissions = {
+  permissions: {
+    read: [
+      // EXISTING (keep these)
+      AppleHealthKit.Constants.Permissions.SleepAnalysis,
+      AppleHealthKit.Constants.Permissions.HeartRate,
+      AppleHealthKit.Constants.Permissions.RestingHeartRate,
+      AppleHealthKit.Constants.Permissions.HeartRateVariability,
+      
+      // ADD THESE NEW ONES
+      AppleHealthKit.Constants.Permissions.Workout,
+      AppleHealthKit.Constants.Permissions.ActiveEnergyBurned,
+      AppleHealthKit.Constants.Permissions.DistanceWalkingRunning,
+      AppleHealthKit.Constants.Permissions.DistanceCycling,
+      AppleHealthKit.Constants.Permissions.DistanceSwimming,
+    ],
+    write: [
+      AppleHealthKit.Constants.Permissions.Workout,
+    ],
+  },
+};
+```
+
+## 2.2 Update Apple Health onboarding UI
+
+Add "Workouts" to the features shown:
+
+```typescript
+const features = [
+  { icon: 'bed', label: 'Sleep' },
+  { icon: 'heart', label: 'Resting HR' },
+  { icon: 'waveform', label: 'HRV' },
+  { icon: 'figure.run', label: 'Workouts' }, // ADD THIS
+];
+```
+
+---
+
+# PHASE 3: Add 3 New Onboarding Screens
+
+## 3.1 Screen: "When are you planning to workout next?"
+
+**Position:** After experience level, before Apple Health
+**Type:** Single-select with dynamic dates
+**Save to:** `user_profiles.planned_start_date`
+
+```typescript
+// OnboardingNextWorkoutScreen.tsx
+import { format, addDays } from 'date-fns';
+
+const getDateOptions = () => {
+  const options = [];
+  const today = new Date();
+  
+  options.push({ id: 'today', label: 'Today', value: today.toISOString() });
+  options.push({ id: 'tomorrow', label: 'Tomorrow', value: addDays(today, 1).toISOString() });
+  
+  for (let i = 2; i <= 6; i++) {
+    const date = addDays(today, i);
+    options.push({
+      id: `day_${i}`,
+      label: format(date, 'EEE MMM d'), // "Sun Dec 7"
+      value: date.toISOString()
+    });
+  }
+  return options;
+};
+
+// UI: List of selectable date options
+// Default selection: Tomorrow
+// Required: Yes
+```
+
+## 3.2 Screen: "Any conditions that affect your training?"
+
+**Position:** After goals screen
+**Type:** Free-text input with suggestion chips + voice input
+**Save to:** `user_profiles.training_conditions`
+
+```typescript
+// OnboardingConditionsScreen.tsx
+const suggestionChips = [
+  'Shoulder pain',
+  "I'm pregnant",
+  'Travel often',
+  'Back pain',
+  'Knee issues',
+  'Limited time'
+];
+
+// UI Features:
+// - Large text input area (placeholder: "Type or tap suggestions below...")
+// - Suggestion chips below input (tapping appends to text)
+// - Microphone button for voice input
+// - Required: No (can skip)
+```
+
+## 3.3 Screen: "What are your biggest training challenges?"
+
+**Position:** After conditions screen
+**Type:** Multi-select checkboxes
+**Save to:** `user_profiles.training_challenges` (as TEXT[] array)
+
+```typescript
+// OnboardingChallengesScreen.tsx
+const challengeOptions = [
+  { id: 'plateau', label: "I've hit a plateau" },
+  { id: 'consistency', label: 'Not consistent or too busy' },
+  { id: 'recovery', label: 'Poor recovery or bad sleep' },
+  { id: 'motivation', label: 'Lack of motivation' },
+  { id: 'knowledge', label: 'Unsure what actually works' },
+  { id: 'injuries', label: 'Struggling with pain or injuries' },
+  { id: 'nutrition', label: 'Poor nutrition habits' }
+];
+
+// UI: Checkboxes, allow multiple selections
+// Required: No (can skip with nothing selected)
+```
+
+## 3.4 Updated Onboarding Flow Order
+
+```
+1. Welcome / Splash
+2. Name
+3. Age & Gender
+4. Height & Weight
+5. Fitness Goals
+6. Training Conditions (NEW)
+7. Training Challenges (NEW)
+8. Experience Level
+9. Equipment Available
+10. Workout Frequency
+11. Next Workout Date (NEW)
+12. Apple Health (UPDATED with Workouts permission)
+13. Notifications
+14. Complete → Generate first program
+```
+
+---
+
+# PHASE 4: Seed 20 Cardio Exercises
+
+Add these exercises to the exercise library:
+
+```typescript
+const cardioExercises = [
+  // Machine Cardio (9)
+  { name: 'Treadmill Running', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 9.8, defaultDurationSeconds: 1800 },
+  { name: 'Treadmill Walking', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 3.5, defaultDurationSeconds: 1800 },
+  { name: 'Treadmill Incline Walk', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 6.0, defaultDurationSeconds: 1800 },
+  { name: 'Stationary Bike', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.0, defaultDurationSeconds: 1800 },
+  { name: 'Rowing Machine', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.0, defaultDurationSeconds: 1200 },
+  { name: 'Elliptical', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 5.0, defaultDurationSeconds: 1800 },
+  { name: 'Stair Climber', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 9.0, defaultDurationSeconds: 1200 },
+  { name: 'Assault Bike', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 10.5, defaultDurationSeconds: 600 },
+  { name: 'Ski Erg', equipment: 'machine', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.5, defaultDurationSeconds: 900 },
+  
+  // Bodyweight Cardio (6)
+  { name: 'Jump Rope', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 11.0, defaultDurationSeconds: 600 },
+  { name: 'Burpees', equipment: 'bodyweight', exerciseType: 'hybrid', primaryMuscle: 'cardio', tracksDistance: false, metValue: 8.0 },
+  { name: 'Box Jumps', equipment: 'bodyweight', exerciseType: 'hybrid', primaryMuscle: 'quadriceps', tracksDistance: false, metValue: 8.0 },
+  { name: 'High Knees', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 7.0, defaultDurationSeconds: 60 },
+  { name: 'Jumping Jacks', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 7.0, defaultDurationSeconds: 60 },
+  { name: 'Battle Ropes', equipment: 'other', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: false, metValue: 10.3, defaultDurationSeconds: 300 },
+  
+  // Outdoor / Manual Logging (5)
+  { name: 'Outdoor Running', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 9.8, defaultDurationSeconds: 1800 },
+  { name: 'Outdoor Cycling', equipment: 'other', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.5, defaultDurationSeconds: 2700 },
+  { name: 'Swimming', equipment: 'other', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 8.0, defaultDurationSeconds: 1800 },
+  { name: 'Hiking', equipment: 'bodyweight', exerciseType: 'cardio', primaryMuscle: 'cardio', tracksDistance: true, metValue: 6.0, defaultDurationSeconds: 3600 },
+];
+```
+
+Also add "Cardio" to the muscle/body part filter chips in LibraryScreen.
+
+---
+
+# PHASE 5: Manual Cardio Logging Screen
+
+Create new screen: `CardioLogScreen.tsx`
+
+## Features:
+- Exercise picker (filtered to cardio exercises only)
+- Duration input (minutes:seconds)
+- Distance input (optional, show km or miles based on user unit setting)
+- Calories (auto-calculated, but editable)
+- Intensity selector (Easy / Moderate / Hard)
+- Heart rate fields (optional: avg HR, max HR)
+- Notes field
+
+## Calorie Auto-Calculation:
+```typescript
+const calculateCalories = (metValue: number, userWeightKg: number, durationMinutes: number) => {
+  const hours = durationMinutes / 60;
+  return Math.round(metValue * userWeightKg * hours);
+};
+```
+
+## Navigation:
+- Add to RootStackNavigator
+- Add "Log Cardio" button on Dashboard
+
+---
+
+# PHASE 6: Routine Builder Cardio Support
+
+When adding an exercise to a routine, check its `exerciseType`:
+
+**If exerciseType === 'cardio' or 'hybrid':**
+- Show: Duration input (minutes), Distance input (optional), Intensity selector
+- Hide: Sets, Reps, Weight inputs
+
+**If exerciseType === 'strength':**
+- Show: Sets, Reps, Weight inputs (existing behavior - DO NOT CHANGE)
+
+```typescript
+// In routine builder, when configuring an exercise:
+{exercise.exerciseType === 'cardio' || exercise.exerciseType === 'hybrid' ? (
+  <View>
+    <Text>Target Duration</Text>
+    <TextInput 
+      placeholder="30" 
+      keyboardType="numeric"
+      onChangeText={(v) => setTargetDurationSeconds(parseInt(v) * 60)}
+    />
+    <Text>min</Text>
+    
+    {exercise.tracksDistance && (
+      <>
+        <Text>Target Distance (optional)</Text>
+        <TextInput placeholder="5.0" keyboardType="decimal-pad" />
+        <Text>{userUnits === 'imperial' ? 'mi' : 'km'}</Text>
+      </>
+    )}
+  </View>
+) : (
+  // Existing strength UI (sets/reps/weight) - NO CHANGES
+  <ExistingStrengthConfig />
+)}
+```
+
+---
+
+# PHASE 7: HIIT Timer
+
+Create new screen: `HIITTimerScreen.tsx`
+
+## Features:
+- Large countdown display
+- Work/Rest phase indicator (green = work, red = rest)
+- Round counter (e.g., "Round 3/8")
+- Audio beep on phase change
+- Haptic feedback on phase change
+- Pause/Resume button
+- Reset button
+
+## Preset Templates (seed to hiit_templates with is_system=true):
+```typescript
+const systemTemplates = [
+  { name: 'Tabata', type: 'tabata', rounds: 8, workSeconds: 20, restSeconds: 10 },
+  { name: '30/30 Intervals', type: 'custom', rounds: 10, workSeconds: 30, restSeconds: 30 },
+  { name: 'EMOM 10', type: 'emom', rounds: 10, workSeconds: 60, restSeconds: 0 },
+  { name: '40/20 Fat Burner', type: 'custom', rounds: 8, workSeconds: 40, restSeconds: 20 },
+];
+```
+
+## Navigation:
+- Add to RootStackNavigator
+- Accessible from new "HIIT Timer" button
+
+---
+
+# PHASE 8: Dashboard & History Integration
+
+## 8.1 Dashboard Updates
+Add a cardio stats card showing:
+- Weekly cardio minutes
+- Weekly cardio distance
+- Weekly calories burned from cardio
+
+## 8.2 History Screen Updates
+Combine strength sessions AND cardio sessions in one chronological feed:
+
+```typescript
+const allActivities = [
+  ...strengthSessions.map(s => ({ ...s, activityType: 'strength' })),
+  ...cardioSessions.map(c => ({ ...c, activityType: 'cardio' })),
+].sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt));
+```
+
+## 8.3 Cardio Session Card Component
+Display: Exercise name, duration, distance (if tracked), calories, intensity badge, source badge (if imported from HealthKit)
+
+---
+
+# PHASE 9: HealthKit Auto-Import
+
+## 9.1 Create HealthKit Service
+
+```typescript
+// services/healthkit.ts
+export async function fetchRecentWorkouts(days: number = 7): Promise<CardioSession[]> {
+  if (Platform.OS !== 'ios') return [];
+  
+  // Fetch workouts from Apple Health
+  // Map HKWorkoutActivityType to exercise names:
+  // - 37 = Running
+  // - 13 = Cycling  
+  // - 52 = Walking
+  // - 46 = Swimming
+  // - 20 = Elliptical
+  // - 35 = Rowing
+  
+  // Return array of CardioSession objects with source='healthkit'
+}
+```
+
+## 9.2 Sync on App Open
+When app opens (or when user visits history), call sync:
+
+```typescript
+const syncHealthKitWorkouts = async () => {
+  const workouts = await fetchRecentWorkouts(7);
+  // POST to /api/cardio-sessions/sync
+  // Server will deduplicate via source_workout_id
+};
+```
+
+## 9.3 Deduplication
+The database unique index prevents duplicate imports:
+```sql
+CREATE UNIQUE INDEX idx_cardio_sessions_source 
+  ON cardio_sessions(user_id, source, source_workout_id) 
+  WHERE source_workout_id IS NOT NULL;
+```
+
+---
+
+# API Endpoints to Add
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/cardio-sessions` | GET | List user's cardio history |
+| `/api/cardio-sessions` | POST | Log new cardio session |
+| `/api/cardio-sessions/:id` | DELETE | Delete cardio session |
+| `/api/cardio-sessions/sync` | POST | Bulk import from HealthKit |
+| `/api/hiit-templates` | GET | Get system + user templates |
+| `/api/hiit-templates` | POST | Create custom template |
+
+---
+
+# Styling Reference
+
+Match existing app style:
+- Background: Dark (`#0f172a` or `bg-gray-900`)
+- Selected state: Purple border + fill (`border-purple-500`, `bg-purple-600/20`)
+- Unselected: Gray border (`border-gray-700`)
+- Text: White headings, gray-400 subtitles
+- Buttons: Purple outline (`border-purple-500`)
+- Progress bar: Purple gradient
+
+---
+
+# Verification Checklist
+
+## Database
+- [ ] exercises table has exercise_type, default_duration_seconds, tracks_distance, met_value columns
+- [ ] routine_exercises has duration/distance/calories/intensity columns
+- [ ] user_profiles has planned_start_date, training_conditions, training_challenges columns
+- [ ] cardio_sessions table exists
+- [ ] hiit_templates table exists with 4 system templates seeded
+- [ ] 20 cardio exercises seeded
+
+## Onboarding
+- [ ] "Training Conditions" screen works (free text + chips)
+- [ ] "Training Challenges" screen works (multi-select)
+- [ ] "Next Workout Date" screen works (dynamic dates)
+- [ ] Apple Health screen requests Workout permission
+- [ ] All 3 new fields save to user_profiles
+
+## Cardio Features
+- [ ] "Cardio" filter appears in Library
+- [ ] Cardio exercises show duration (not sets/reps)
+- [ ] CardioLogScreen creates sessions
+- [ ] Routine builder shows duration input for cardio exercises
+- [ ] Routine builder still shows sets/reps for strength exercises (NO REGRESSION)
+- [ ] HIIT Timer works with audio cues
+- [ ] Dashboard shows cardio stats
+- [ ] History shows cardio + strength combined
+
+## HealthKit
+- [ ] Auto-imports workouts from Apple Health
+- [ ] Deduplication works (no duplicate imports)
+- [ ] Source badge shows on imported sessions
+
+## Pat AI
+- [ ] Pat can reference training_conditions when generating routines
+- [ ] Pat can reference training_challenges when giving advice
+- [ ] Pat schedules first workout on planned_start_date

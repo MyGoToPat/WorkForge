@@ -24,6 +24,10 @@ export const users = pgTable("users", {
     weightLbs?: number;
     sleepHours?: string;
     equipmentTier?: string;
+    plannedStartDate?: string;
+    trainingConditions?: string;
+    trainingChallenges?: string[];
+    healthKitEnabled?: boolean;
   }>(),
   settings: jsonb("settings").$type<{
     voiceEnabled?: boolean;
@@ -32,6 +36,14 @@ export const users = pgTable("users", {
   }>().default({ voiceEnabled: true, units: "lbs", notifications: true }),
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+// Exercise type enum for cardio support
+export const exerciseTypes = ['strength', 'cardio', 'hybrid'] as const;
+export type ExerciseType = typeof exerciseTypes[number];
+
+// Cardio intensity levels
+export const cardioIntensities = ['easy', 'moderate', 'hard', 'intervals'] as const;
+export type CardioIntensity = typeof cardioIntensities[number];
 
 // Exercise library - static movement library
 export const exerciseLibrary = pgTable("exercise_library", {
@@ -44,6 +56,10 @@ export const exerciseLibrary = pgTable("exercise_library", {
   demoDefaultUrl: text("demo_default_url"),
   demoDefaultOwner: text("demo_default_owner").$type<"system" | "mentor" | "user">(),
   isUnilateral: boolean("is_unilateral").default(false),
+  exerciseType: text("exercise_type").$type<ExerciseType>().default("strength"),
+  defaultDurationSeconds: integer("default_duration_seconds"),
+  tracksDistance: boolean("tracks_distance").default(false),
+  metValue: numeric("met_value"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -208,6 +224,10 @@ export const routineExercises = pgTable("routine_exercises", {
   rpeTarget: numeric("rpe_target"),
   tempo: text("tempo"),
   notes: text("notes"),
+  targetDurationSeconds: integer("target_duration_seconds"),
+  targetDistanceMeters: numeric("target_distance_meters"),
+  targetCalories: integer("target_calories"),
+  intensity: text("intensity").$type<CardioIntensity>(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -235,6 +255,43 @@ export const generatedRoutines = pgTable("generated_routines", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Cardio sessions - logged cardio workouts (standalone or within workout)
+export const cardioSessions = pgTable("cardio_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  exerciseId: varchar("exercise_id").references(() => exerciseLibrary.id),
+  sessionId: varchar("session_id").references(() => sessions.id),
+  source: text("source").$type<"manual" | "healthkit" | "apple_watch">().notNull().default("manual"),
+  sourceWorkoutId: varchar("source_workout_id"),
+  startedAt: timestamp("started_at").notNull(),
+  endedAt: timestamp("ended_at").notNull(),
+  durationSeconds: integer("duration_seconds").notNull(),
+  distanceMeters: numeric("distance_meters"),
+  caloriesBurned: integer("calories_burned"),
+  avgHeartRate: integer("avg_heart_rate"),
+  maxHeartRate: integer("max_heart_rate"),
+  avgPaceSecondsPerKm: integer("avg_pace_seconds_per_km"),
+  elevationGainMeters: numeric("elevation_gain_meters"),
+  intensity: text("intensity").$type<CardioIntensity>(),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// HIIT templates - interval workout configurations
+export const hiitTemplates = pgTable("hiit_templates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 100 }).notNull(),
+  type: text("type").$type<"tabata" | "emom" | "amrap" | "custom">().notNull(),
+  rounds: integer("rounds").notNull().default(8),
+  workSeconds: integer("work_seconds").notNull().default(20),
+  restSeconds: integer("rest_seconds").notNull().default(10),
+  exercises: jsonb("exercises").$type<{ exerciseId: string; name: string }[]>().default([]),
+  isSystem: boolean("is_system").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({
   adaptivePrograms: many(adaptivePrograms),
@@ -245,6 +302,8 @@ export const usersRelations = relations(users, ({ many }) => ({
   favoriteExercises: many(userFavoriteExercises),
   generatedRoutines: many(generatedRoutines),
   routines: many(routines),
+  cardioSessions: many(cardioSessions),
+  hiitTemplates: many(hiitTemplates),
 }));
 
 export const routinesRelations = relations(routines, ({ one, many }) => ({
@@ -315,6 +374,17 @@ export const exerciseVideoLinksRelations = relations(exerciseVideoLinks, ({ one 
 export const exerciseLibraryRelations = relations(exerciseLibrary, ({ many }) => ({
   videoLinks: many(exerciseVideoLinks),
   sessionExercises: many(sessionExercises),
+  cardioSessions: many(cardioSessions),
+}));
+
+export const cardioSessionsRelations = relations(cardioSessions, ({ one }) => ({
+  user: one(users, { fields: [cardioSessions.userId], references: [users.id] }),
+  exercise: one(exerciseLibrary, { fields: [cardioSessions.exerciseId], references: [exerciseLibrary.id] }),
+  session: one(sessions, { fields: [cardioSessions.sessionId], references: [sessions.id] }),
+}));
+
+export const hiitTemplatesRelations = relations(hiitTemplates, ({ one }) => ({
+  user: one(users, { fields: [hiitTemplates.userId], references: [users.id] }),
 }));
 
 // Zod schemas for validation
@@ -370,3 +440,11 @@ export type RoutineDay = typeof routineDays.$inferSelect;
 export const insertRoutineExerciseSchema = createInsertSchema(routineExercises).omit({ id: true, createdAt: true });
 export type InsertRoutineExercise = z.infer<typeof insertRoutineExerciseSchema>;
 export type RoutineExercise = typeof routineExercises.$inferSelect;
+
+export const insertCardioSessionSchema = createInsertSchema(cardioSessions).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertCardioSession = z.infer<typeof insertCardioSessionSchema>;
+export type CardioSession = typeof cardioSessions.$inferSelect;
+
+export const insertHiitTemplateSchema = createInsertSchema(hiitTemplates).omit({ id: true, createdAt: true });
+export type InsertHiitTemplate = z.infer<typeof insertHiitTemplateSchema>;
+export type HiitTemplate = typeof hiitTemplates.$inferSelect;
