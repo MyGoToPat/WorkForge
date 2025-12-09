@@ -167,14 +167,14 @@ export default function HIITTimerScreen({ navigation }: Props) {
             return workSeconds;
           } else if (phase === "work") {
             triggerHaptic("switch");
+            setPhase("rest");
+            return restSeconds;
+          } else if (phase === "rest") {
             if (currentRound >= totalRounds) {
               setPhase("complete");
               triggerHaptic("end");
               return 0;
             }
-            setPhase("rest");
-            return restSeconds;
-          } else if (phase === "rest") {
             setCurrentRound((r) => r + 1);
             setPhase("work");
             triggerHaptic("switch");
