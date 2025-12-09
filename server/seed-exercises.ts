@@ -197,6 +197,29 @@ const EXERCISE_LIBRARY: InsertExercise[] = [
   { name: "Cable Wrist Curl", muscleTarget: "Forearms", movementPattern: "Wrist Flexion", equipment: "Cable", isUnilateral: false },
   { name: "Plate Pinch", muscleTarget: "Forearms", movementPattern: "Grip", equipment: "Bodyweight", isUnilateral: false },
   { name: "Dead Hang", muscleTarget: "Forearms", movementPattern: "Grip", equipment: "Bodyweight", isUnilateral: false },
+
+  // CARDIO EXERCISES (20 total - NEW CATEGORY)
+  // MET values approximate: Walking=3.5, Running=9.8, Cycling=7.5, Swimming=8.0, HIIT=10+
+  { name: "Treadmill Run", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 1800, tracksDistance: true, metValue: "9.8" },
+  { name: "Treadmill Walk", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 2700, tracksDistance: true, metValue: "3.5" },
+  { name: "Incline Treadmill Walk", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 1800, tracksDistance: true, metValue: "5.0" },
+  { name: "Elliptical", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 1800, tracksDistance: false, metValue: "6.0" },
+  { name: "Stationary Bike", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 1800, tracksDistance: true, metValue: "7.0" },
+  { name: "Recumbent Bike", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 1800, tracksDistance: true, metValue: "4.5" },
+  { name: "Rowing Machine", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 1200, tracksDistance: true, metValue: "7.0" },
+  { name: "Stair Climber", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 1200, tracksDistance: false, metValue: "9.0" },
+  { name: "Assault Bike", muscleTarget: "Cardio", movementPattern: "HIIT", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 900, tracksDistance: false, metValue: "12.0" },
+  { name: "Ski Erg", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 900, tracksDistance: true, metValue: "7.5" },
+  { name: "Outdoor Run", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Bodyweight", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 1800, tracksDistance: true, metValue: "9.8" },
+  { name: "Outdoor Walk", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Bodyweight", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 2700, tracksDistance: true, metValue: "3.5" },
+  { name: "Outdoor Cycling", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Bodyweight", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 2700, tracksDistance: true, metValue: "7.5" },
+  { name: "Swimming", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Bodyweight", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 1800, tracksDistance: true, metValue: "8.0" },
+  { name: "Jump Rope", muscleTarget: "Cardio", movementPattern: "HIIT", equipment: "Bodyweight", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 900, tracksDistance: false, metValue: "11.0" },
+  { name: "Battle Ropes", muscleTarget: "Cardio", movementPattern: "HIIT", equipment: "Bodyweight", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 600, tracksDistance: false, metValue: "12.0" },
+  { name: "Burpees", muscleTarget: "Cardio", movementPattern: "HIIT", equipment: "Bodyweight", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 600, tracksDistance: false, metValue: "10.0" },
+  { name: "Box Jumps", muscleTarget: "Cardio", movementPattern: "HIIT", equipment: "Bodyweight", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 600, tracksDistance: false, metValue: "8.5" },
+  { name: "Sled Push", muscleTarget: "Cardio", movementPattern: "HIIT", equipment: "Machine", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 600, tracksDistance: true, metValue: "11.0" },
+  { name: "Hiking", muscleTarget: "Cardio", movementPattern: "Steady State", equipment: "Bodyweight", isUnilateral: false, exerciseType: "cardio", defaultDurationSeconds: 3600, tracksDistance: true, metValue: "5.5" },
 ];
 
 export async function seedExerciseLibrary(): Promise<{ seeded: number; skipped: number }> {

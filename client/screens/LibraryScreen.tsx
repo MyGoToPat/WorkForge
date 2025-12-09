@@ -44,6 +44,7 @@ const MUSCLE_FILTERS = [
   "Legs",
   "Core",
   "Forearms",
+  "Cardio",
 ];
 
 const EQUIPMENT_FILTERS = [
@@ -233,6 +234,10 @@ export default function LibraryScreen({
         return "trending-up";
       case "Core":
         return "disc";
+      case "Cardio":
+        return "heart";
+      case "Forearms":
+        return "activity";
       default:
         return "circle";
     }
