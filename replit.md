@@ -57,6 +57,12 @@ Preferred communication style: Simple, everyday language.
 - `/api/gamification/*` - Progress statistics and achievements
 - `/api/favorites/:userId` - User's favorite exercises (GET/POST/DELETE)
 - `/api/pat/generate-routine` - AI routine generation using favorite exercises
+- `/api/user-routines/:userId` - User's saved routines (GET)
+- `/api/user-routines/active/:userId` - Get active routine
+- `/api/user-routines/activate/:userId/:routineId` - Activate a routine (POST)
+- `/api/user-routines/deactivate/:userId` - Deactivate current routine (POST)
+- `/api/user-routines/:userId/:routineId` - Delete routine (DELETE, soft delete)
+- `/api/user-routines/history/:userId` - Get activation/deactivation history
 
 **AI Integration**: OpenAI-compatible API integration (currently using Replit AI Integrations service) for Pat AI coach functionality. The system uses GPT-5 for generating workout plans, providing coaching cues, and making real-time programming adjustments based on structured JSON responses.
 
@@ -92,6 +98,8 @@ The database schema defines the following core entities:
 **Readiness Scores**: Daily assessment metrics including sleep quality, soreness levels, stress, motivation, and an overall composite score that Pat uses for workout adjustments.
 
 **Gamification Stats**: User progression tracking with total volume, session counts, personal records, streak days, and XP points.
+
+**Routine Activation History**: Tracks program lifecycle events (activations and deactivations) with timestamps. Each record includes routineId, routineName, activatedAt, and deactivatedAt. Used to display the "Program History" timeline on the Programs screen, showing when programs were started and stopped.
 
 ### Authentication Flow
 
