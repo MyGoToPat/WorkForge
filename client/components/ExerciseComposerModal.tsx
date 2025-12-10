@@ -31,6 +31,7 @@ const MUSCLE_GROUPS = [
   "Legs",
   "Core",
   "Forearms",
+  "Cardio",
 ];
 
 const EQUIPMENT_FILTERS = [
