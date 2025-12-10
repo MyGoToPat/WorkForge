@@ -683,6 +683,63 @@ export class DatabaseStorage implements IStorage {
     return { routine, days: daysWithExercises };
   }
 
+  async createRoutine(data: {
+    userId: string;
+    name: string;
+    description?: string;
+    splitType?: string;
+    trainingDaysPerWeek: number;
+    days: { name: string; exercises: { exerciseId: string; sets: number; repsMin: number; repsMax: number; restSeconds: number; rpeTarget: number }[] }[];
+  }): Promise<Routine> {
+    const routineId = crypto.randomUUID();
+    
+    // Create the routine
+    const [routine] = await db.insert(routines).values({
+      id: routineId,
+      userId: data.userId,
+      name: data.name,
+      description: data.description || null,
+      splitType: data.splitType || 'custom',
+      trainingDaysPerWeek: data.trainingDaysPerWeek,
+      isActive: false,
+      isDeleted: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }).returning();
+
+    // Create days and exercises
+    for (let dayIndex = 0; dayIndex < data.days.length; dayIndex++) {
+      const dayData = data.days[dayIndex];
+      const dayId = crypto.randomUUID();
+      
+      await db.insert(routineDays).values({
+        id: dayId,
+        routineId: routineId,
+        dayName: dayData.name,
+        dayOrder: dayIndex,
+      });
+
+      // Create exercises for this day
+      for (let exIndex = 0; exIndex < dayData.exercises.length; exIndex++) {
+        const exData = dayData.exercises[exIndex];
+        await db.insert(routineExercises).values({
+          id: crypto.randomUUID(),
+          routineDayId: dayId,
+          exerciseId: exData.exerciseId,
+          sets: exData.sets,
+          repsMin: exData.repsMin,
+          repsMax: exData.repsMax,
+          restSeconds: exData.restSeconds,
+          rpeTarget: String(exData.rpeTarget),
+          orderIndex: exIndex,
+          createdAt: new Date(),
+        });
+      }
+    }
+
+    return routine;
+  }
+
   async getActiveRoutine(userId: string): Promise<Routine | undefined> {
     const [routine] = await db.select().from(routines)
       .where(and(

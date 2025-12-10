@@ -576,6 +576,132 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Create routine from template
+  app.post("/api/user-routines/from-template", async (req, res) => {
+    try {
+      const { userId, template, activateAfterCreate } = req.body;
+      
+      if (!userId || !template) {
+        return res.status(400).json({ error: "userId and template are required" });
+      }
+
+      // Template definitions
+      const TEMPLATE_STRUCTURES: Record<string, { name: string; description: string; days: { name: string; targetMuscles?: string[]; specificExercises?: string[] }[] }> = {
+        ppl: {
+          name: 'Push Pull Legs',
+          description: 'Classic 3-day split for building muscle and strength',
+          days: [
+            { name: 'Push Day', targetMuscles: ['chest', 'shoulders', 'triceps'] },
+            { name: 'Pull Day', targetMuscles: ['back', 'biceps'] },
+            { name: 'Leg Day', targetMuscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+          ]
+        },
+        upper_lower: {
+          name: 'Upper Lower',
+          description: 'Balanced upper/lower split for strength and hypertrophy',
+          days: [
+            { name: 'Upper A', targetMuscles: ['chest', 'back', 'shoulders', 'biceps', 'triceps'] },
+            { name: 'Lower A', targetMuscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+          ]
+        },
+        full_body: {
+          name: 'Full Body',
+          description: 'Efficient full body training 3 days per week',
+          days: [
+            { name: 'Full Body A', targetMuscles: ['chest', 'back', 'quadriceps', 'shoulders', 'core'] },
+            { name: 'Full Body B', targetMuscles: ['back', 'hamstrings', 'chest', 'biceps', 'triceps'] },
+            { name: 'Full Body C', targetMuscles: ['quadriceps', 'glutes', 'shoulders', 'core', 'calves'] },
+          ]
+        },
+        strength_5x5: {
+          name: 'StrongLifts 5x5',
+          description: 'Simple strength program focusing on compound lifts',
+          days: [
+            { name: 'Workout A', specificExercises: ['Barbell Squat', 'Barbell Bench Press', 'Barbell Row'] },
+            { name: 'Workout B', specificExercises: ['Barbell Squat', 'Overhead Press', 'Deadlift'] },
+          ]
+        }
+      };
+
+      const templateConfig = TEMPLATE_STRUCTURES[template];
+      if (!templateConfig) {
+        return res.status(400).json({ error: "Invalid template type" });
+      }
+
+      // Get all exercises for mapping
+      const allExercises = await storage.getExercises();
+
+      // Build days with exercises
+      const routineDays: { name: string; exercises: { exerciseId: string; sets: number; repsMin: number; repsMax: number; restSeconds: number; rpeTarget: number }[] }[] = [];
+
+      for (const dayConfig of templateConfig.days) {
+        const dayExercises: { exerciseId: string; sets: number; repsMin: number; repsMax: number; restSeconds: number; rpeTarget: number }[] = [];
+
+        if (dayConfig.specificExercises) {
+          // Match specific exercises by name
+          for (const exerciseName of dayConfig.specificExercises) {
+            const exercise = allExercises.find(e => e.name.toLowerCase().includes(exerciseName.toLowerCase()));
+            if (exercise) {
+              dayExercises.push({
+                exerciseId: exercise.id,
+                sets: template === 'strength_5x5' ? 5 : 3,
+                repsMin: template === 'strength_5x5' ? 5 : 8,
+                repsMax: template === 'strength_5x5' ? 5 : 12,
+                restSeconds: template === 'strength_5x5' ? 180 : 90,
+                rpeTarget: 7.5
+              });
+            }
+          }
+        } else if (dayConfig.targetMuscles) {
+          // Find exercises matching target muscles
+          for (const muscle of dayConfig.targetMuscles) {
+            const matchingExercises = allExercises.filter(e => 
+              e.muscleTarget?.toLowerCase() === muscle.toLowerCase()
+            ).slice(0, 2); // Take up to 2 exercises per muscle group
+
+            for (const exercise of matchingExercises) {
+              if (!dayExercises.find(de => de.exerciseId === exercise.id)) {
+                dayExercises.push({
+                  exerciseId: exercise.id,
+                  sets: 3,
+                  repsMin: 8,
+                  repsMax: 12,
+                  restSeconds: 90,
+                  rpeTarget: 7
+                });
+              }
+            }
+          }
+        }
+
+        routineDays.push({
+          name: dayConfig.name,
+          exercises: dayExercises.slice(0, 6) // Limit to 6 exercises per day
+        });
+      }
+
+      // Create the routine
+      const routine = await storage.createRoutine({
+        userId,
+        name: templateConfig.name,
+        description: templateConfig.description,
+        splitType: template,
+        trainingDaysPerWeek: templateConfig.days.length,
+        days: routineDays
+      });
+
+      // Activate if requested
+      if (activateAfterCreate && routine) {
+        await storage.setActiveRoutine(userId, routine.id);
+      }
+
+      res.json(routine);
+    } catch (error) {
+      console.error("Create routine from template error:", error);
+      res.status(500).json({ error: "Failed to create routine from template" });
+    }
+  });
+
   // Delete routine (soft delete)
   app.delete("/api/user-routines/:userId/:routineId", async (req, res) => {
     try {

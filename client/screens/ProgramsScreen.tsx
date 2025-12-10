@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { View, StyleSheet, ScrollView, Pressable } from "react-native";
+import { View, StyleSheet, ScrollView, Pressable, Platform, Alert, ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
@@ -15,6 +15,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { Spacing, Colors, BorderRadius, Typography } from "@/constants/theme";
 import type { RootStackParamList, TemplateType } from "@/navigation/RootStackNavigator";
 import type { Routine } from "@shared/schema";
+import { apiRequest, getApiUrl } from "@/lib/query-client";
 
 interface ActivationHistoryRecord {
   id: string;
@@ -30,7 +31,10 @@ export default function ProgramsScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const queryClient = useQueryClient();
   const [patModalVisible, setPatModalVisible] = useState(false);
+  const [activatingRoutineId, setActivatingRoutineId] = useState<string | null>(null);
+  const [activatingTemplate, setActivatingTemplate] = useState<TemplateType | null>(null);
 
   const { data: favorites = [] } = useQuery<{ id: string; exerciseId: string }[]>({
     queryKey: ['/api/favorites', user?.id],
@@ -52,6 +56,44 @@ export default function ProgramsScreen() {
     enabled: !!user?.id,
   });
 
+  // Mutation to activate a saved routine
+  const activateRoutineMutation = useMutation({
+    mutationFn: async (routineId: string) => {
+      return apiRequest('POST', `/api/user-routines/activate/${user?.id}/${routineId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines', user?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/active', user?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/history', user?.id] });
+      setActivatingRoutineId(null);
+    },
+    onError: () => {
+      setActivatingRoutineId(null);
+    },
+  });
+
+  // Mutation to create and activate a template
+  const activateTemplateMutation = useMutation({
+    mutationFn: async (template: TemplateType) => {
+      // First create the routine from template
+      const result = await apiRequest('POST', `/api/user-routines/from-template`, { 
+        userId: user?.id, 
+        template, 
+        activateAfterCreate: true 
+      });
+      return result;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines', user?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/active', user?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/history', user?.id] });
+      setActivatingTemplate(null);
+    },
+    onError: () => {
+      setActivatingTemplate(null);
+    },
+  });
+
   // Separate saved programs (non-active)
   const savedRoutines = userRoutines.filter(r => r.id !== activeRoutine?.id);
 
@@ -71,6 +113,16 @@ export default function ProgramsScreen() {
 
   const handleTemplateSelect = (template: TemplateType) => {
     navigation.navigate("ManualRoutineBuilder", { template });
+  };
+
+  const handleActivateRoutine = (routineId: string) => {
+    setActivatingRoutineId(routineId);
+    activateRoutineMutation.mutate(routineId);
+  };
+
+  const handleActivateTemplate = (template: TemplateType) => {
+    setActivatingTemplate(template);
+    activateTemplateMutation.mutate(template);
   };
 
   return (
@@ -196,7 +248,28 @@ export default function ProgramsScreen() {
                         </View>
                       </View>
                     </View>
-                    <Feather name="chevron-right" size={20} color={theme.textSecondary} />
+                    <View style={styles.savedRoutineActions}>
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          handleActivateRoutine(routine.id);
+                        }}
+                        style={[styles.activateButton, { backgroundColor: theme.success + "20" }]}
+                        disabled={activatingRoutineId === routine.id}
+                      >
+                        {activatingRoutineId === routine.id ? (
+                          <ActivityIndicator size="small" color={theme.success} />
+                        ) : (
+                          <>
+                            <Feather name="zap" size={14} color={theme.success} />
+                            <ThemedText type="small" style={{ color: theme.success, fontWeight: "600" }}>
+                              Activate
+                            </ThemedText>
+                          </>
+                        )}
+                      </Pressable>
+                      <Feather name="chevron-right" size={20} color={theme.textSecondary} />
+                    </View>
                   </View>
                 </Card>
               ))}
@@ -294,6 +367,25 @@ export default function ProgramsScreen() {
                 <View style={styles.templateBadge}>
                   <ThemedText type="small" style={styles.templateBadgeText}>Popular</ThemedText>
                 </View>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    handleActivateTemplate('ppl');
+                  }}
+                  style={[styles.templateActivateButton, { backgroundColor: theme.success + "20" }]}
+                  disabled={activatingTemplate === 'ppl'}
+                >
+                  {activatingTemplate === 'ppl' ? (
+                    <ActivityIndicator size="small" color={theme.success} />
+                  ) : (
+                    <>
+                      <Feather name="zap" size={12} color={theme.success} />
+                      <ThemedText type="small" style={{ color: theme.success, fontWeight: "600" }}>
+                        Activate
+                      </ThemedText>
+                    </>
+                  )}
+                </Pressable>
               </View>
             </Card>
             <Card elevation={1} style={styles.templateCard} onPress={() => handleTemplateSelect('upper_lower')}>
@@ -303,6 +395,25 @@ export default function ProgramsScreen() {
                 </View>
                 <ThemedText type="body">Upper Lower</ThemedText>
                 <ThemedText type="small" style={styles.templateMeta}>4 days/week</ThemedText>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    handleActivateTemplate('upper_lower');
+                  }}
+                  style={[styles.templateActivateButton, { backgroundColor: theme.success + "20" }]}
+                  disabled={activatingTemplate === 'upper_lower'}
+                >
+                  {activatingTemplate === 'upper_lower' ? (
+                    <ActivityIndicator size="small" color={theme.success} />
+                  ) : (
+                    <>
+                      <Feather name="zap" size={12} color={theme.success} />
+                      <ThemedText type="small" style={{ color: theme.success, fontWeight: "600" }}>
+                        Activate
+                      </ThemedText>
+                    </>
+                  )}
+                </Pressable>
               </View>
             </Card>
             <Card elevation={1} style={styles.templateCard} onPress={() => handleTemplateSelect('full_body')}>
@@ -312,6 +423,25 @@ export default function ProgramsScreen() {
                 </View>
                 <ThemedText type="body">Full Body</ThemedText>
                 <ThemedText type="small" style={styles.templateMeta}>3 days/week</ThemedText>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    handleActivateTemplate('full_body');
+                  }}
+                  style={[styles.templateActivateButton, { backgroundColor: theme.success + "20" }]}
+                  disabled={activatingTemplate === 'full_body'}
+                >
+                  {activatingTemplate === 'full_body' ? (
+                    <ActivityIndicator size="small" color={theme.success} />
+                  ) : (
+                    <>
+                      <Feather name="zap" size={12} color={theme.success} />
+                      <ThemedText type="small" style={{ color: theme.success, fontWeight: "600" }}>
+                        Activate
+                      </ThemedText>
+                    </>
+                  )}
+                </Pressable>
               </View>
             </Card>
             <Card elevation={1} style={styles.templateCard} onPress={() => handleTemplateSelect('strength_5x5')}>
@@ -324,6 +454,25 @@ export default function ProgramsScreen() {
                 <View style={styles.templateBadge}>
                   <ThemedText type="small" style={styles.templateBadgeText}>Beginner</ThemedText>
                 </View>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    handleActivateTemplate('strength_5x5');
+                  }}
+                  style={[styles.templateActivateButton, { backgroundColor: theme.success + "20" }]}
+                  disabled={activatingTemplate === 'strength_5x5'}
+                >
+                  {activatingTemplate === 'strength_5x5' ? (
+                    <ActivityIndicator size="small" color={theme.success} />
+                  ) : (
+                    <>
+                      <Feather name="zap" size={12} color={theme.success} />
+                      <ThemedText type="small" style={{ color: theme.success, fontWeight: "600" }}>
+                        Activate
+                      </ThemedText>
+                    </>
+                  )}
+                </Pressable>
               </View>
             </Card>
           </View>
@@ -486,6 +635,34 @@ const styles = StyleSheet.create({
   templateBadgeText: {
     color: Colors.dark.primary,
     fontSize: 10,
+  },
+  templateActivateButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    marginTop: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+    minWidth: 80,
+    minHeight: 28,
+  },
+  savedRoutineActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  activateButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+    minWidth: 75,
+    minHeight: 28,
+    justifyContent: "center",
   },
   routinesList: {
     gap: Spacing.sm,
