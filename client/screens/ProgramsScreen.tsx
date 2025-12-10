@@ -58,6 +58,23 @@ export default function ProgramsScreen() {
 
         <View style={styles.section}>
           <ThemedText type="h4" style={styles.sectionTitle}>
+            My Programs
+          </ThemedText>
+          <Card elevation={1} style={styles.emptyCard}>
+            <View style={styles.emptyContent}>
+              <Feather name="folder" size={32} color={Colors.dark.textSecondary} />
+              <ThemedText type="body" style={styles.emptyText}>
+                No programs yet
+              </ThemedText>
+              <ThemedText type="small" style={styles.emptySubtext}>
+                Create your first program below
+              </ThemedText>
+            </View>
+          </Card>
+        </View>
+
+        <View style={styles.section}>
+          <ThemedText type="h4" style={styles.sectionTitle}>
             Create New Program
           </ThemedText>
 
@@ -179,23 +196,6 @@ export default function ProgramsScreen() {
               </View>
             </Card>
           </View>
-        </View>
-
-        <View style={styles.section}>
-          <ThemedText type="h4" style={styles.sectionTitle}>
-            My Programs
-          </ThemedText>
-          <Card elevation={1} style={styles.emptyCard}>
-            <View style={styles.emptyContent}>
-              <Feather name="folder" size={32} color={Colors.dark.textSecondary} />
-              <ThemedText type="body" style={styles.emptyText}>
-                No programs yet
-              </ThemedText>
-              <ThemedText type="small" style={styles.emptySubtext}>
-                Create your first program above
-              </ThemedText>
-            </View>
-          </Card>
         </View>
       </ScrollView>
 
