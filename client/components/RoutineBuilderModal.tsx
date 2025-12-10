@@ -7,6 +7,8 @@ import {
   TextInput,
   ScrollView,
   ActivityIndicator,
+  Platform,
+  Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
@@ -52,6 +54,20 @@ export function RoutineBuilderModal({ visible, onClose, onSuccess }: RoutineBuil
     enabled: !!user?.id && visible,
   });
 
+  const activateRoutineMutation = useMutation({
+    mutationFn: async (routineId: string) => {
+      const url = new URL(`/api/user-routines/activate/${user?.id}/${routineId}`, getApiUrl());
+      const response = await fetch(url.toString(), { method: 'POST' });
+      if (!response.ok) throw new Error('Failed to activate');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/active'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines'] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    },
+  });
+
   const generateRoutineMutation = useMutation({
     mutationFn: async (requestText: string) => {
       if (!user?.id) throw new Error("Not logged in");
@@ -76,11 +92,46 @@ export function RoutineBuilderModal({ visible, onClose, onSuccess }: RoutineBuil
     onSuccess: (data) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       queryClient.invalidateQueries({ queryKey: ["/api/routines", user?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/user-routines"] });
       if (onSuccess) {
         onSuccess(data);
       }
     },
   });
+
+  const handleActivateRoutine = () => {
+    const routineId = result?.routine?.id;
+    if (!routineId) return;
+
+    if (Platform.OS === "web") {
+      activateRoutineMutation.mutate(routineId, {
+        onSuccess: () => {
+          window.alert("Program activated! Your Dashboard will now show today's workout.");
+          handleClose();
+        },
+        onError: () => {
+          window.alert("Failed to activate. You can activate it from the Programs tab.");
+        },
+      });
+    } else {
+      activateRoutineMutation.mutate(routineId, {
+        onSuccess: () => {
+          Alert.alert(
+            "Program Activated",
+            "Your Dashboard will now show today's workout.",
+            [{ text: "OK", onPress: handleClose }]
+          );
+        },
+        onError: () => {
+          Alert.alert(
+            "Note",
+            "Failed to activate. You can activate it from the Programs tab.",
+            [{ text: "OK" }]
+          );
+        },
+      });
+    }
+  };
 
   const handleGenerate = async () => {
     if (!request.trim()) return;
@@ -203,11 +254,29 @@ export function RoutineBuilderModal({ visible, onClose, onSuccess }: RoutineBuil
                   </View>
                 ) : null}
 
-                <Pressable style={styles.doneButton} onPress={handleClose}>
-                  <ThemedText type="body" style={styles.doneButtonText}>
-                    Done
-                  </ThemedText>
-                </Pressable>
+                <View style={styles.buttonRow}>
+                  <Pressable 
+                    style={styles.activateButton} 
+                    onPress={handleActivateRoutine}
+                    disabled={activateRoutineMutation.isPending}
+                  >
+                    {activateRoutineMutation.isPending ? (
+                      <ActivityIndicator size="small" color={Colors.dark.text} />
+                    ) : (
+                      <>
+                        <Feather name="check-circle" size={18} color={Colors.dark.text} />
+                        <ThemedText type="body" style={styles.activateButtonText}>
+                          Make Active
+                        </ThemedText>
+                      </>
+                    )}
+                  </Pressable>
+                  <Pressable style={styles.doneButton} onPress={handleClose}>
+                    <ThemedText type="body" style={styles.doneButtonText}>
+                      Done
+                    </ThemedText>
+                  </Pressable>
+                </View>
               </View>
             ) : (
               <>
@@ -500,16 +569,35 @@ const styles = StyleSheet.create({
     flex: 1,
     color: Colors.dark.text,
   },
-  doneButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Colors.dark.primary,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.md,
+  buttonRow: {
+    flexDirection: "row",
+    gap: Spacing.md,
     marginTop: Spacing.lg,
   },
-  doneButtonText: {
+  activateButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    backgroundColor: Colors.dark.success,
+    paddingVertical: Spacing.md,
+    borderRadius: BorderRadius.md,
+  },
+  activateButtonText: {
     color: Colors.dark.buttonText,
+    fontWeight: "600",
+  },
+  doneButton: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.dark.backgroundSecondary,
+    paddingVertical: Spacing.md,
+    borderRadius: BorderRadius.md,
+  },
+  doneButtonText: {
+    color: Colors.dark.text,
     fontWeight: "600",
   },
 });

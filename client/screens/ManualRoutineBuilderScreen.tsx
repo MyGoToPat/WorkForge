@@ -8,6 +8,7 @@ import {
   Modal,
   FlatList,
   Platform,
+  Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
@@ -276,6 +277,19 @@ export default function ManualRoutineBuilderScreen() {
     }
   }, [templateType, exercises, templateApplied, applyTemplate]);
 
+  const activateRoutineMutation = useMutation({
+    mutationFn: async (routineId: string) => {
+      const url = new URL(`/api/user-routines/activate/${user?.id}/${routineId}`, getApiUrl());
+      const response = await fetch(url.toString(), { method: 'POST' });
+      if (!response.ok) throw new Error('Failed to activate');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/active'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines'] });
+    },
+  });
+
   const saveRoutineMutation = useMutation({
     mutationFn: async (data: { name: string; notes: string; days: WorkoutDay[] }) => {
       const url = new URL("/api/routines", getApiUrl());
@@ -304,9 +318,67 @@ export default function ManualRoutineBuilderScreen() {
         }),
       }).then(res => res.json());
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/routines"] });
-      navigation.goBack();
+      queryClient.invalidateQueries({ queryKey: ["/api/user-routines"] });
+      
+      const routineId = data?.id;
+      if (!routineId) {
+        navigation.goBack();
+        return;
+      }
+
+      // Prompt user to activate the newly saved routine
+      if (Platform.OS === "web") {
+        const activate = window.confirm("Routine saved! Would you like to make this your active program?");
+        if (activate) {
+          activateRoutineMutation.mutate(routineId, {
+            onSuccess: () => {
+              window.alert("Program activated! Your Dashboard will now show today's workout.");
+              navigation.goBack();
+            },
+            onError: () => {
+              window.alert("Routine saved, but failed to activate. You can activate it from the Programs tab.");
+              navigation.goBack();
+            },
+          });
+        } else {
+          navigation.goBack();
+        }
+      } else {
+        Alert.alert(
+          "Routine Saved!",
+          "Would you like to make this your active program?",
+          [
+            { 
+              text: "Not Now", 
+              style: "cancel", 
+              onPress: () => navigation.goBack() 
+            },
+            { 
+              text: "Activate", 
+              onPress: () => {
+                activateRoutineMutation.mutate(routineId, {
+                  onSuccess: () => {
+                    Alert.alert(
+                      "Program Activated",
+                      "Your Dashboard will now show today's workout.",
+                      [{ text: "OK", onPress: () => navigation.goBack() }]
+                    );
+                  },
+                  onError: () => {
+                    Alert.alert(
+                      "Note",
+                      "Routine saved, but failed to activate. You can activate it from the Programs tab.",
+                      [{ text: "OK", onPress: () => navigation.goBack() }]
+                    );
+                  },
+                });
+              } 
+            },
+          ]
+        );
+      }
     },
   });
 
