@@ -576,6 +576,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Delete routine (soft delete)
+  app.delete("/api/user-routines/:userId/:routineId", async (req, res) => {
+    try {
+      const success = await storage.deleteRoutine(req.params.userId, req.params.routineId);
+      if (!success) {
+        return res.status(404).json({ error: "Routine not found or not owned by user" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Delete routine error:", error);
+      res.status(500).json({ error: "Failed to delete routine" });
+    }
+  });
+
+  // Get routine activation history
+  app.get("/api/user-routines/history/:userId", async (req, res) => {
+    try {
+      const history = await storage.getRoutineActivationHistory(req.params.userId);
+      res.json(history);
+    } catch (error) {
+      console.error("Get routine history error:", error);
+      res.status(500).json({ error: "Failed to get routine history" });
+    }
+  });
+
   // Pat AI - Generate Routine from Favorites with natural language
   app.post("/api/pat/generate-routine", async (req, res) => {
     try {

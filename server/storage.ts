@@ -26,6 +26,7 @@ import {
   type InsertRoutine,
   type RoutineDay,
   type RoutineExercise,
+  type RoutineActivationHistory,
   users,
   exerciseLibrary,
   sessions,
@@ -40,6 +41,7 @@ import {
   routines,
   routineDays,
   routineExercises,
+  routineActivationHistory,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
@@ -128,6 +130,8 @@ export interface IStorage {
   getActiveRoutine(userId: string): Promise<Routine | undefined>;
   setActiveRoutine(userId: string, routineId: string): Promise<Routine | undefined>;
   deactivateAllRoutines(userId: string): Promise<void>;
+  deleteRoutine(userId: string, routineId: string): Promise<boolean>;
+  getRoutineActivationHistory(userId: string): Promise<RoutineActivationHistory[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -615,7 +619,10 @@ export class DatabaseStorage implements IStorage {
   // User Routines (structured programs)
   async getUserRoutines(userId: string): Promise<Routine[]> {
     return db.select().from(routines)
-      .where(eq(routines.userId, userId))
+      .where(and(
+        eq(routines.userId, userId),
+        sql`${routines.isDeleted} = false OR ${routines.isDeleted} IS NULL`
+      ))
       .orderBy(desc(routines.createdAt));
   }
 
@@ -680,31 +687,80 @@ export class DatabaseStorage implements IStorage {
     const [routine] = await db.select().from(routines)
       .where(and(
         eq(routines.userId, userId),
-        eq(routines.isActive, true)
+        eq(routines.isActive, true),
+        sql`(${routines.isDeleted} = false OR ${routines.isDeleted} IS NULL)`
       ));
     return routine || undefined;
   }
 
   async setActiveRoutine(userId: string, routineId: string): Promise<Routine | undefined> {
-    // First deactivate all routines for this user
+    const now = new Date();
+    
+    // First deactivate all routines and log history
     await this.deactivateAllRoutines(userId);
     
-    // Then activate the specified routine
+    // Get the routine to get its name for history
+    const [routine] = await db.select().from(routines)
+      .where(and(eq(routines.id, routineId), eq(routines.userId, userId)));
+    
+    if (!routine) return undefined;
+    
+    // Activate the specified routine with timestamp
     const [updated] = await db.update(routines)
-      .set({ isActive: true, updatedAt: new Date() })
+      .set({ isActive: true, activatedAt: now, deactivatedAt: null, updatedAt: now })
       .where(and(
         eq(routines.id, routineId),
         eq(routines.userId, userId)
       ))
       .returning();
     
+    // Create activation history entry
+    if (updated) {
+      await db.insert(routineActivationHistory).values({
+        userId,
+        routineId,
+        routineName: updated.name,
+        activatedAt: now,
+      });
+    }
+    
     return updated || undefined;
   }
 
   async deactivateAllRoutines(userId: string): Promise<void> {
+    const now = new Date();
+    
+    // First close any open history entries
+    await db.update(routineActivationHistory)
+      .set({ deactivatedAt: now })
+      .where(and(
+        eq(routineActivationHistory.userId, userId),
+        sql`${routineActivationHistory.deactivatedAt} IS NULL`
+      ));
+    
+    // Then deactivate all routines with timestamp
     await db.update(routines)
-      .set({ isActive: false, updatedAt: new Date() })
+      .set({ isActive: false, deactivatedAt: now, updatedAt: now })
       .where(eq(routines.userId, userId));
+  }
+
+  async deleteRoutine(userId: string, routineId: string): Promise<boolean> {
+    // Soft delete - set isDeleted flag
+    const [updated] = await db.update(routines)
+      .set({ isDeleted: true, isActive: false, updatedAt: new Date() })
+      .where(and(
+        eq(routines.id, routineId),
+        eq(routines.userId, userId)
+      ))
+      .returning();
+    
+    return !!updated;
+  }
+
+  async getRoutineActivationHistory(userId: string): Promise<RoutineActivationHistory[]> {
+    return db.select().from(routineActivationHistory)
+      .where(eq(routineActivationHistory.userId, userId))
+      .orderBy(desc(routineActivationHistory.activatedAt));
   }
 }
 

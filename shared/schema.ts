@@ -195,8 +195,22 @@ export const routines = pgTable("routines", {
   splitType: text("split_type").default("custom"),
   trainingDaysPerWeek: integer("training_days_per_week").default(3),
   isActive: boolean("is_active").default(false),
+  activatedAt: timestamp("activated_at"),
+  deactivatedAt: timestamp("deactivated_at"),
+  isDeleted: boolean("is_deleted").default(false),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Routine activation history - tracks when programs were used
+export const routineActivationHistory = pgTable("routine_activation_history", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  routineId: varchar("routine_id").references(() => routines.id).notNull(),
+  routineName: text("routine_name").notNull(),
+  activatedAt: timestamp("activated_at").notNull().defaultNow(),
+  deactivatedAt: timestamp("deactivated_at"),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
 // Routine days - workout days within a routine
@@ -309,6 +323,12 @@ export const usersRelations = relations(users, ({ many }) => ({
 export const routinesRelations = relations(routines, ({ one, many }) => ({
   user: one(users, { fields: [routines.userId], references: [users.id] }),
   days: many(routineDays),
+  activationHistory: many(routineActivationHistory),
+}));
+
+export const routineActivationHistoryRelations = relations(routineActivationHistory, ({ one }) => ({
+  user: one(users, { fields: [routineActivationHistory.userId], references: [users.id] }),
+  routine: one(routines, { fields: [routineActivationHistory.routineId], references: [routines.id] }),
 }));
 
 export const routineDaysRelations = relations(routineDays, ({ one, many }) => ({
@@ -448,3 +468,7 @@ export type CardioSession = typeof cardioSessions.$inferSelect;
 export const insertHiitTemplateSchema = createInsertSchema(hiitTemplates).omit({ id: true, createdAt: true });
 export type InsertHiitTemplate = z.infer<typeof insertHiitTemplateSchema>;
 export type HiitTemplate = typeof hiitTemplates.$inferSelect;
+
+export const insertRoutineActivationHistorySchema = createInsertSchema(routineActivationHistory).omit({ id: true, createdAt: true });
+export type InsertRoutineActivationHistory = z.infer<typeof insertRoutineActivationHistorySchema>;
+export type RoutineActivationHistory = typeof routineActivationHistory.$inferSelect;
