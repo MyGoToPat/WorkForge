@@ -117,7 +117,59 @@ export default function RoutineDetailScreen() {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      const url = new URL(`/api/user-routines/${user?.id}/${routineId}`, getApiUrl());
+      const response = await fetch(url.toString(), { method: 'DELETE' });
+      if (!response.ok) throw new Error('Failed to delete');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines', user?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/active', user?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/active'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/history', user?.id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/history'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines/detail', routineId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user-routines'] });
+      if (Platform.OS === "web") {
+        window.alert("Program deleted successfully.");
+        navigation.goBack();
+      } else {
+        Alert.alert("Deleted", "Program has been removed.", [
+          { text: "OK", onPress: () => navigation.goBack() }
+        ]);
+      }
+    },
+    onError: (error) => {
+      if (Platform.OS === "web") {
+        window.alert("Failed to delete program. Please try again.");
+      } else {
+        Alert.alert("Error", "Failed to delete program. Please try again.");
+      }
+      console.error("Delete error:", error);
+    },
+  });
+
   const isActive = activeRoutine?.id === routineId;
+
+  const handleDelete = () => {
+    if (Platform.OS === "web") {
+      const confirmed = window.confirm("Are you sure you want to delete this program? This action cannot be undone.");
+      if (confirmed) {
+        deleteMutation.mutate();
+      }
+    } else {
+      Alert.alert(
+        "Delete Program",
+        "Are you sure you want to delete this program? This action cannot be undone.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Delete", style: "destructive", onPress: () => deleteMutation.mutate() },
+        ]
+      );
+    }
+  };
 
   const handleActivate = () => {
     if (isActive) {
@@ -339,16 +391,26 @@ export default function RoutineDetailScreen() {
       </ScrollView>
 
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + Spacing.md, backgroundColor: theme.backgroundRoot, borderTopColor: theme.divider }]}>
-        <Button
-          onPress={handleActivate}
-          disabled={activateMutation.isPending || deactivateMutation.isPending}
-          style={[
-            styles.activateButton,
-            isActive ? { backgroundColor: theme.backgroundSecondary } : null,
-          ]}
-        >
-          {isActive ? "Deactivate Program" : "Make This My Program"}
-        </Button>
+        <View style={styles.bottomBarButtons}>
+          <Button
+            onPress={handleDelete}
+            disabled={deleteMutation.isPending}
+            variant="ghost"
+            style={styles.deleteButton}
+          >
+            <Feather name="trash-2" size={20} color={theme.error} />
+          </Button>
+          <Button
+            onPress={handleActivate}
+            disabled={activateMutation.isPending || deactivateMutation.isPending || deleteMutation.isPending}
+            style={[
+              styles.activateButton,
+              isActive ? { backgroundColor: theme.backgroundSecondary } : null,
+            ]}
+          >
+            {isActive ? "Deactivate Program" : "Make This My Program"}
+          </Button>
+        </View>
       </View>
     </ThemedView>
   );
@@ -493,7 +555,17 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
     borderTopWidth: 1,
   },
+  bottomBarButtons: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+  },
+  deleteButton: {
+    width: 48,
+    height: 48,
+    paddingHorizontal: 0,
+  },
   activateButton: {
-    width: "100%",
+    flex: 1,
   },
 });

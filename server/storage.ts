@@ -745,6 +745,23 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteRoutine(userId: string, routineId: string): Promise<boolean> {
+    // First, check if this routine was active - if so, log deactivation
+    const [routine] = await db.select().from(routines)
+      .where(and(eq(routines.id, routineId), eq(routines.userId, userId)));
+    
+    if (!routine) return false;
+    
+    // If it was active, close the history entry
+    if (routine.isActive) {
+      await db.update(routineActivationHistory)
+        .set({ deactivatedAt: new Date() })
+        .where(and(
+          eq(routineActivationHistory.routineId, routineId),
+          eq(routineActivationHistory.userId, userId),
+          sql`${routineActivationHistory.deactivatedAt} IS NULL`
+        ));
+    }
+    
     // Soft delete - set isDeleted flag
     const [updated] = await db.update(routines)
       .set({ isDeleted: true, isActive: false, updatedAt: new Date() })
