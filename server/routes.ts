@@ -519,6 +519,63 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // User Routines (structured programs) routes
+  app.get("/api/user-routines/:userId", async (req, res) => {
+    try {
+      const routines = await storage.getUserRoutines(req.params.userId);
+      res.json(routines);
+    } catch (error) {
+      console.error("Get user routines error:", error);
+      res.status(500).json({ error: "Failed to get user routines" });
+    }
+  });
+
+  app.get("/api/user-routines/detail/:routineId", async (req, res) => {
+    try {
+      const routineWithDetails = await storage.getRoutineWithDetails(req.params.routineId);
+      if (!routineWithDetails) {
+        return res.status(404).json({ error: "Routine not found" });
+      }
+      res.json(routineWithDetails);
+    } catch (error) {
+      console.error("Get routine details error:", error);
+      res.status(500).json({ error: "Failed to get routine details" });
+    }
+  });
+
+  app.get("/api/user-routines/active/:userId", async (req, res) => {
+    try {
+      const routine = await storage.getActiveRoutine(req.params.userId);
+      res.json(routine || null);
+    } catch (error) {
+      console.error("Get active routine error:", error);
+      res.status(500).json({ error: "Failed to get active routine" });
+    }
+  });
+
+  app.post("/api/user-routines/activate/:userId/:routineId", async (req, res) => {
+    try {
+      const routine = await storage.setActiveRoutine(req.params.userId, req.params.routineId);
+      if (!routine) {
+        return res.status(404).json({ error: "Routine not found or not owned by user" });
+      }
+      res.json(routine);
+    } catch (error) {
+      console.error("Activate routine error:", error);
+      res.status(500).json({ error: "Failed to activate routine" });
+    }
+  });
+
+  app.post("/api/user-routines/deactivate/:userId", async (req, res) => {
+    try {
+      await storage.deactivateAllRoutines(req.params.userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Deactivate routines error:", error);
+      res.status(500).json({ error: "Failed to deactivate routines" });
+    }
+  });
+
   // Pat AI - Generate Routine from Favorites with natural language
   app.post("/api/pat/generate-routine", async (req, res) => {
     try {

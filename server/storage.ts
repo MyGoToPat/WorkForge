@@ -22,6 +22,10 @@ import {
   type InsertGeneratedRoutine,
   type CardioSession,
   type InsertCardioSession,
+  type Routine,
+  type InsertRoutine,
+  type RoutineDay,
+  type RoutineExercise,
   users,
   exerciseLibrary,
   sessions,
@@ -33,6 +37,9 @@ import {
   userFavoriteExercises,
   generatedRoutines,
   cardioSessions,
+  routines,
+  routineDays,
+  routineExercises,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
@@ -110,6 +117,17 @@ export interface IStorage {
   createCardioSession(session: InsertCardioSession): Promise<CardioSession>;
   deleteCardioSession(id: string): Promise<boolean>;
   getCardioSessionBySourceId(userId: string, sourceWorkoutId: string): Promise<CardioSession | undefined>;
+
+  // User Routines (structured programs)
+  getUserRoutines(userId: string): Promise<Routine[]>;
+  getRoutine(id: string): Promise<Routine | undefined>;
+  getRoutineWithDetails(id: string): Promise<{
+    routine: Routine;
+    days: (RoutineDay & { exercises: (RoutineExercise & { exercise: Exercise })[] })[];
+  } | undefined>;
+  getActiveRoutine(userId: string): Promise<Routine | undefined>;
+  setActiveRoutine(userId: string, routineId: string): Promise<Routine | undefined>;
+  deactivateAllRoutines(userId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -592,6 +610,101 @@ export class DatabaseStorage implements IStorage {
         eq(cardioSessions.sourceWorkoutId, sourceWorkoutId)
       ));
     return session || undefined;
+  }
+
+  // User Routines (structured programs)
+  async getUserRoutines(userId: string): Promise<Routine[]> {
+    return db.select().from(routines)
+      .where(eq(routines.userId, userId))
+      .orderBy(desc(routines.createdAt));
+  }
+
+  async getRoutine(id: string): Promise<Routine | undefined> {
+    const [routine] = await db.select().from(routines)
+      .where(eq(routines.id, id));
+    return routine || undefined;
+  }
+
+  async getRoutineWithDetails(id: string): Promise<{
+    routine: Routine;
+    days: (RoutineDay & { exercises: (RoutineExercise & { exercise: Exercise })[] })[];
+  } | undefined> {
+    const [routine] = await db.select().from(routines)
+      .where(eq(routines.id, id));
+    
+    if (!routine) return undefined;
+
+    const days = await db.select().from(routineDays)
+      .where(eq(routineDays.routineId, id))
+      .orderBy(routineDays.dayOrder);
+
+    const daysWithExercises = await Promise.all(days.map(async (day) => {
+      const exercises = await db.select({
+        id: routineExercises.id,
+        routineDayId: routineExercises.routineDayId,
+        exerciseId: routineExercises.exerciseId,
+        sets: routineExercises.sets,
+        repsMin: routineExercises.repsMin,
+        repsMax: routineExercises.repsMax,
+        restSeconds: routineExercises.restSeconds,
+        rpeTarget: routineExercises.rpeTarget,
+        supersetGroupId: routineExercises.supersetGroupId,
+        orderIndex: routineExercises.orderIndex,
+        notes: routineExercises.notes,
+        targetDurationSeconds: routineExercises.targetDurationSeconds,
+        targetDistanceMeters: routineExercises.targetDistanceMeters,
+        targetCalories: routineExercises.targetCalories,
+        intensity: routineExercises.intensity,
+        tempo: routineExercises.tempo,
+        createdAt: routineExercises.createdAt,
+        exercise: exerciseLibrary,
+      })
+        .from(routineExercises)
+        .leftJoin(exerciseLibrary, eq(routineExercises.exerciseId, exerciseLibrary.id))
+        .where(eq(routineExercises.routineDayId, day.id))
+        .orderBy(routineExercises.orderIndex);
+
+      return {
+        ...day,
+        exercises: exercises.map(e => ({
+          ...e,
+          exercise: e.exercise as Exercise,
+        })),
+      };
+    }));
+
+    return { routine, days: daysWithExercises };
+  }
+
+  async getActiveRoutine(userId: string): Promise<Routine | undefined> {
+    const [routine] = await db.select().from(routines)
+      .where(and(
+        eq(routines.userId, userId),
+        eq(routines.isActive, true)
+      ));
+    return routine || undefined;
+  }
+
+  async setActiveRoutine(userId: string, routineId: string): Promise<Routine | undefined> {
+    // First deactivate all routines for this user
+    await this.deactivateAllRoutines(userId);
+    
+    // Then activate the specified routine
+    const [updated] = await db.update(routines)
+      .set({ isActive: true, updatedAt: new Date() })
+      .where(and(
+        eq(routines.id, routineId),
+        eq(routines.userId, userId)
+      ))
+      .returning();
+    
+    return updated || undefined;
+  }
+
+  async deactivateAllRoutines(userId: string): Promise<void> {
+    await db.update(routines)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(routines.userId, userId));
   }
 }
 
