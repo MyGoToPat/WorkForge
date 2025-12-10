@@ -5,6 +5,7 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRoute, useNavigation } from "@react-navigation/native";
@@ -67,14 +68,23 @@ export default function RoutineDetailScreen() {
       queryClient.invalidateQueries({ queryKey: ['/api/user-routines/active'] });
       queryClient.invalidateQueries({ queryKey: ['/api/user-routines'] });
       queryClient.invalidateQueries({ queryKey: ['/api/user-routines/detail'] });
-      Alert.alert(
-        "Program Activated",
-        "This is now your active program. Your Dashboard will show today's workout.",
-        [{ text: "OK", onPress: () => navigation.goBack() }]
-      );
+      if (Platform.OS === "web") {
+        window.alert("Program Activated! Your Dashboard will now show today's workout.");
+        navigation.goBack();
+      } else {
+        Alert.alert(
+          "Program Activated",
+          "This is now your active program. Your Dashboard will show today's workout.",
+          [{ text: "OK", onPress: () => navigation.goBack() }]
+        );
+      }
     },
     onError: (error) => {
-      Alert.alert("Error", "Failed to activate program. Please try again.");
+      if (Platform.OS === "web") {
+        window.alert("Failed to activate program. Please try again.");
+      } else {
+        Alert.alert("Error", "Failed to activate program. Please try again.");
+      }
       console.error("Activate error:", error);
     },
   });
@@ -91,10 +101,18 @@ export default function RoutineDetailScreen() {
       queryClient.invalidateQueries({ queryKey: ['/api/user-routines/active'] });
       queryClient.invalidateQueries({ queryKey: ['/api/user-routines'] });
       queryClient.invalidateQueries({ queryKey: ['/api/user-routines/detail'] });
-      Alert.alert("Program Deactivated", "No active program selected.");
+      if (Platform.OS === "web") {
+        window.alert("Program Deactivated. No active program selected.");
+      } else {
+        Alert.alert("Program Deactivated", "No active program selected.");
+      }
     },
     onError: (error) => {
-      Alert.alert("Error", "Failed to deactivate program. Please try again.");
+      if (Platform.OS === "web") {
+        window.alert("Failed to deactivate program. Please try again.");
+      } else {
+        Alert.alert("Error", "Failed to deactivate program. Please try again.");
+      }
       console.error("Deactivate error:", error);
     },
   });
@@ -103,23 +121,39 @@ export default function RoutineDetailScreen() {
 
   const handleActivate = () => {
     if (isActive) {
-      Alert.alert(
-        "Deactivate Program",
-        "Do you want to remove this as your active program?",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Deactivate", style: "destructive", onPress: () => deactivateMutation.mutate() },
-        ]
-      );
+      // Deactivate - use web-compatible confirm on web
+      if (Platform.OS === "web") {
+        const confirmed = window.confirm("Do you want to remove this as your active program?");
+        if (confirmed) {
+          deactivateMutation.mutate();
+        }
+      } else {
+        Alert.alert(
+          "Deactivate Program",
+          "Do you want to remove this as your active program?",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Deactivate", style: "destructive", onPress: () => deactivateMutation.mutate() },
+          ]
+        );
+      }
     } else {
-      Alert.alert(
-        "Make This My Program",
-        "This will set this routine as your active program. Today's Workout on your Dashboard will show exercises from this program.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Activate", onPress: () => activateMutation.mutate() },
-        ]
-      );
+      // Activate - use web-compatible confirm on web
+      if (Platform.OS === "web") {
+        const confirmed = window.confirm("This will set this routine as your active program. Today's Workout on your Dashboard will show exercises from this program. Continue?");
+        if (confirmed) {
+          activateMutation.mutate();
+        }
+      } else {
+        Alert.alert(
+          "Make This My Program",
+          "This will set this routine as your active program. Today's Workout on your Dashboard will show exercises from this program.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Activate", onPress: () => activateMutation.mutate() },
+          ]
+        );
+      }
     }
   };
 
