@@ -16,6 +16,15 @@ import { Spacing, Colors, BorderRadius, Typography } from "@/constants/theme";
 import type { RootStackParamList, TemplateType } from "@/navigation/RootStackNavigator";
 import type { Routine } from "@shared/schema";
 
+interface ActivationHistoryRecord {
+  id: string;
+  routineId: string;
+  routineName: string;
+  activatedAt: string;
+  deactivatedAt: string | null;
+  event: "activation" | "deactivation";
+}
+
 export default function ProgramsScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -37,6 +46,20 @@ export default function ProgramsScreen() {
     queryKey: ['/api/user-routines/active', user?.id],
     enabled: !!user?.id,
   });
+
+  const { data: historyRecords = [] } = useQuery<ActivationHistoryRecord[]>({
+    queryKey: ['/api/user-routines/history', user?.id],
+    enabled: !!user?.id,
+  });
+
+  // Separate saved programs (non-active)
+  const savedRoutines = userRoutines.filter(r => r.id !== activeRoutine?.id);
+
+  // Format date for history
+  const formatHistoryDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  };
 
   const handleManualBuild = () => {
     navigation.navigate("ManualRoutineBuilder");
@@ -69,73 +92,114 @@ export default function ProgramsScreen() {
           </ThemedText>
         </View>
 
+        {activeRoutine ? (
+          <View style={styles.section}>
+            <ThemedText type="h4" style={styles.sectionTitle}>
+              Active Program
+            </ThemedText>
+            <Card
+              elevation={2}
+              onPress={() => navigation.navigate("RoutineDetail", { routineId: activeRoutine.id })}
+              style={{ ...styles.routineCard, ...styles.activeCard, borderColor: theme.success }}
+            >
+              <View style={styles.routineCardContent}>
+                <View style={[styles.activeIconContainer, { backgroundColor: theme.success + "20" }]}>
+                  <Feather name="zap" size={24} color={theme.success} />
+                </View>
+                <View style={styles.routineInfo}>
+                  <View style={styles.routineHeader}>
+                    <ThemedText type="h4" style={styles.routineName}>
+                      {activeRoutine.name}
+                    </ThemedText>
+                    <View style={[styles.activeBadge, { backgroundColor: theme.success + "20" }]}>
+                      <Feather name="check-circle" size={12} color={theme.success} />
+                      <ThemedText style={[styles.activeBadgeText, { color: theme.success }]}>
+                        Active
+                      </ThemedText>
+                    </View>
+                  </View>
+                  {activeRoutine.description ? (
+                    <ThemedText type="small" style={[styles.routineDescription, { color: theme.textSecondary }]}>
+                      {activeRoutine.description}
+                    </ThemedText>
+                  ) : null}
+                  <View style={styles.routineMeta}>
+                    <View style={styles.metaItem}>
+                      <Feather name="calendar" size={12} color={theme.textSecondary} />
+                      <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                        {activeRoutine.trainingDaysPerWeek} days/week
+                      </ThemedText>
+                    </View>
+                    <View style={styles.metaItem}>
+                      <Feather name="layers" size={12} color={theme.textSecondary} />
+                      <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                        {activeRoutine.splitType || "Custom"}
+                      </ThemedText>
+                    </View>
+                  </View>
+                </View>
+                <Feather name="chevron-right" size={20} color={theme.textSecondary} />
+              </View>
+            </Card>
+          </View>
+        ) : null}
+
         <View style={styles.section}>
           <ThemedText type="h4" style={styles.sectionTitle}>
-            My Programs
+            Saved Programs
           </ThemedText>
-          {userRoutines.length === 0 ? (
+          {savedRoutines.length === 0 ? (
             <Card elevation={1} style={styles.emptyCard}>
               <View style={styles.emptyContent}>
                 <Feather name="folder" size={32} color={theme.textSecondary} />
                 <ThemedText type="body" style={styles.emptyText}>
-                  No programs yet
+                  {userRoutines.length === 0 ? "No programs yet" : "No saved programs"}
                 </ThemedText>
                 <ThemedText type="small" style={styles.emptySubtext}>
-                  Create your first program below
+                  {userRoutines.length === 0 ? "Create your first program below" : "All your programs are active"}
                 </ThemedText>
               </View>
             </Card>
           ) : (
             <View style={styles.routinesList}>
-              {userRoutines.map((routine) => {
-                const isActive = activeRoutine?.id === routine.id;
-                return (
-                  <Card
-                    key={routine.id}
-                    elevation={isActive ? 2 : 1}
-                    onPress={() => navigation.navigate("RoutineDetail", { routineId: routine.id })}
-                    style={isActive ? { ...styles.routineCard, borderColor: theme.success, borderWidth: 2 } : styles.routineCard}
-                  >
-                    <View style={styles.routineCardContent}>
-                      <View style={styles.routineInfo}>
-                        <View style={styles.routineHeader}>
-                          <ThemedText type="h4" style={styles.routineName}>
-                            {routine.name}
+              {savedRoutines.map((routine) => (
+                <Card
+                  key={routine.id}
+                  elevation={1}
+                  onPress={() => navigation.navigate("RoutineDetail", { routineId: routine.id })}
+                  style={styles.routineCard}
+                >
+                  <View style={styles.routineCardContent}>
+                    <View style={styles.routineInfo}>
+                      <View style={styles.routineHeader}>
+                        <ThemedText type="h4" style={styles.routineName}>
+                          {routine.name}
+                        </ThemedText>
+                      </View>
+                      {routine.description ? (
+                        <ThemedText type="small" style={[styles.routineDescription, { color: theme.textSecondary }]}>
+                          {routine.description}
+                        </ThemedText>
+                      ) : null}
+                      <View style={styles.routineMeta}>
+                        <View style={styles.metaItem}>
+                          <Feather name="calendar" size={12} color={theme.textSecondary} />
+                          <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                            {routine.trainingDaysPerWeek} days/week
                           </ThemedText>
-                          {isActive ? (
-                            <View style={[styles.activeBadge, { backgroundColor: theme.success + "20" }]}>
-                              <Feather name="check-circle" size={12} color={theme.success} />
-                              <ThemedText style={[styles.activeBadgeText, { color: theme.success }]}>
-                                Active
-                              </ThemedText>
-                            </View>
-                          ) : null}
                         </View>
-                        {routine.description ? (
-                          <ThemedText type="small" style={[styles.routineDescription, { color: theme.textSecondary }]}>
-                            {routine.description}
+                        <View style={styles.metaItem}>
+                          <Feather name="layers" size={12} color={theme.textSecondary} />
+                          <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                            {routine.splitType || "Custom"}
                           </ThemedText>
-                        ) : null}
-                        <View style={styles.routineMeta}>
-                          <View style={styles.metaItem}>
-                            <Feather name="calendar" size={12} color={theme.textSecondary} />
-                            <ThemedText type="small" style={{ color: theme.textSecondary }}>
-                              {routine.trainingDaysPerWeek} days/week
-                            </ThemedText>
-                          </View>
-                          <View style={styles.metaItem}>
-                            <Feather name="layers" size={12} color={theme.textSecondary} />
-                            <ThemedText type="small" style={{ color: theme.textSecondary }}>
-                              {routine.splitType || "Custom"}
-                            </ThemedText>
-                          </View>
                         </View>
                       </View>
-                      <Feather name="chevron-right" size={20} color={theme.textSecondary} />
                     </View>
-                  </Card>
-                );
-              })}
+                    <Feather name="chevron-right" size={20} color={theme.textSecondary} />
+                  </View>
+                </Card>
+              ))}
             </View>
           )}
         </View>
@@ -264,6 +328,45 @@ export default function ProgramsScreen() {
             </Card>
           </View>
         </View>
+
+        {historyRecords.length > 0 ? (
+          <View style={styles.section}>
+            <ThemedText type="h4" style={styles.sectionTitle}>
+              Program History
+            </ThemedText>
+            <ThemedText type="small" style={[styles.sectionSubtitle, { marginBottom: Spacing.md }]}>
+              Your program activation timeline
+            </ThemedText>
+            <View style={styles.historyList}>
+              {historyRecords.slice(0, 10).map((record, index) => (
+                <View key={record.id} style={styles.historyItem}>
+                  <View style={[styles.historyDot, { backgroundColor: record.event === 'activation' ? theme.success : theme.textSecondary }]} />
+                  {index < historyRecords.length - 1 ? (
+                    <View style={[styles.historyLine, { backgroundColor: theme.divider }]} />
+                  ) : null}
+                  <View style={styles.historyContent}>
+                    <View style={styles.historyHeader}>
+                      <ThemedText type="body" style={styles.historyRoutineName}>
+                        {record.routineName}
+                      </ThemedText>
+                      <View style={[
+                        styles.historyEventBadge, 
+                        { backgroundColor: (record.event === 'activation' ? theme.success : theme.textSecondary) + "20" }
+                      ]}>
+                        <ThemedText type="small" style={{ color: record.event === 'activation' ? theme.success : theme.textSecondary }}>
+                          {record.event === 'activation' ? 'Activated' : 'Deactivated'}
+                        </ThemedText>
+                      </View>
+                    </View>
+                    <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                      {formatHistoryDate(record.event === 'activation' ? record.activatedAt : (record.deactivatedAt || record.activatedAt))}
+                    </ThemedText>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
 
       <RoutineBuilderModal
@@ -430,5 +533,57 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
+  },
+  activeCard: {
+    borderWidth: 2,
+  },
+  activeIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: BorderRadius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: Spacing.md,
+  },
+  historyList: {
+    gap: 0,
+  },
+  historyItem: {
+    flexDirection: "row",
+    position: "relative",
+    paddingLeft: Spacing.lg,
+    paddingBottom: Spacing.md,
+  },
+  historyDot: {
+    position: "absolute",
+    left: 0,
+    top: 4,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  historyLine: {
+    position: "absolute",
+    left: 4,
+    top: 16,
+    width: 2,
+    bottom: 0,
+  },
+  historyContent: {
+    flex: 1,
+  },
+  historyHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    marginBottom: 2,
+  },
+  historyRoutineName: {
+    fontWeight: "500",
+  },
+  historyEventBadge: {
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.sm,
   },
 });
