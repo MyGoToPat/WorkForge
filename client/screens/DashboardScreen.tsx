@@ -271,8 +271,13 @@ export default function DashboardScreen() {
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(200)}>
-          <Pressable onPress={todaysWorkout ? handleStartWorkout : undefined}>
-            <Card style={styles.todayCard} elevation={1}>
+          <Pressable 
+            onPress={todaysWorkout ? handleStartWorkout : undefined}
+            style={({ pressed }) => [
+              { opacity: pressed && todaysWorkout ? 0.8 : 1 }
+            ]}
+          >
+            <Card style={todaysWorkout ? [styles.todayCard, styles.todayCardClickable] : styles.todayCard} elevation={1}>
               <View style={styles.todayHeader}>
                 <View style={styles.patBadge}>
                   <Feather name={todaysWorkout ? "play-circle" : "cpu"} size={16} color={Colors.dark.patAccent} />
@@ -720,6 +725,10 @@ const styles = StyleSheet.create({
   },
   todayCard: {
     marginBottom: Spacing.xl,
+  },
+  todayCardClickable: {
+    borderWidth: 1,
+    borderColor: Colors.dark.primary + '30',
   },
   todayHeader: {
     flexDirection: "row",

@@ -427,6 +427,31 @@ export default function ActiveWorkoutScreen() {
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
+  const handleRepeatLastEntry = () => {
+    // First check current exercise's last completed set
+    if (currentExercise.sets.length > 0) {
+      const lastSet = currentExercise.sets[currentExercise.sets.length - 1];
+      setWeight(String(lastSet.weight));
+      setReps(String(lastSet.reps));
+      if (lastSet.rpe) setRpe(lastSet.rpe);
+      return;
+    }
+    // Then check previous sets from history
+    if (currentExercise.previousSets && currentExercise.previousSets.length > 0) {
+      const prevSet = currentExercise.previousSets[0];
+      setWeight(String(prevSet.weight));
+      setReps(String(prevSet.reps));
+      if (prevSet.rpe) setRpe(prevSet.rpe);
+      return;
+    }
+    // No previous data available
+    if (Platform.OS === "web") {
+      window.alert("No previous entry to repeat");
+    } else {
+      Alert.alert("No Data", "No previous entry to repeat");
+    }
+  };
+
   const handleLogSet = async () => {
     if (!weight || !reps) {
       Alert.alert("Missing Data", "Please enter weight and reps");
@@ -901,13 +926,21 @@ export default function ActiveWorkoutScreen() {
                 </View>
               </View>
 
-              <Button 
-                onPress={handleLogSet} 
-                style={styles.logButton}
-                disabled={logSetMutation.isPending}
-              >
-                {logSetMutation.isPending ? "Saving..." : "Log Set"}
-              </Button>
+              <View style={styles.logButtonRow}>
+                <Pressable 
+                  onPress={handleRepeatLastEntry}
+                  style={styles.repeatButton}
+                >
+                  <Feather name="repeat" size={18} color={Colors.dark.primary} />
+                </Pressable>
+                <Button 
+                  onPress={handleLogSet} 
+                  style={styles.logButton}
+                  disabled={logSetMutation.isPending}
+                >
+                  {logSetMutation.isPending ? "Saving..." : "Log Set"}
+                </Button>
+              </View>
             </Card>
           </Animated.View>
         )}
@@ -1358,8 +1391,24 @@ const styles = StyleSheet.create({
     color: Colors.dark.text,
     fontWeight: "600",
   },
-  logButton: {
+  logButtonRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
     marginTop: Spacing.sm,
+  },
+  repeatButton: {
+    width: 48,
+    height: 48,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: Colors.dark.primary + "40",
+  },
+  logButton: {
+    flex: 1,
   },
   nextExerciseCard: {
     marginBottom: Spacing.lg,
