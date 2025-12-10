@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, StyleSheet, ScrollView } from "react-native";
+import { View, StyleSheet, ScrollView, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -11,17 +11,30 @@ import { ThemedView } from "@/components/ThemedView";
 import { Card } from "@/components/Card";
 import { RoutineBuilderModal } from "@/components/RoutineBuilderModal";
 import { useAuth } from "@/hooks/useAuth";
-import { Spacing, Colors, BorderRadius } from "@/constants/theme";
+import { useTheme } from "@/hooks/useTheme";
+import { Spacing, Colors, BorderRadius, Typography } from "@/constants/theme";
 import type { RootStackParamList, TemplateType } from "@/navigation/RootStackNavigator";
+import type { Routine } from "@shared/schema";
 
 export default function ProgramsScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { theme } = useTheme();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [patModalVisible, setPatModalVisible] = useState(false);
 
   const { data: favorites = [] } = useQuery<{ id: string; exerciseId: string }[]>({
     queryKey: ['/api/favorites', user?.id],
+    enabled: !!user?.id,
+  });
+
+  const { data: userRoutines = [] } = useQuery<Routine[]>({
+    queryKey: ['/api/user-routines', user?.id],
+    enabled: !!user?.id,
+  });
+
+  const { data: activeRoutine } = useQuery<Routine | null>({
+    queryKey: ['/api/user-routines/active', user?.id],
     enabled: !!user?.id,
   });
 
@@ -60,17 +73,71 @@ export default function ProgramsScreen() {
           <ThemedText type="h4" style={styles.sectionTitle}>
             My Programs
           </ThemedText>
-          <Card elevation={1} style={styles.emptyCard}>
-            <View style={styles.emptyContent}>
-              <Feather name="folder" size={32} color={Colors.dark.textSecondary} />
-              <ThemedText type="body" style={styles.emptyText}>
-                No programs yet
-              </ThemedText>
-              <ThemedText type="small" style={styles.emptySubtext}>
-                Create your first program below
-              </ThemedText>
+          {userRoutines.length === 0 ? (
+            <Card elevation={1} style={styles.emptyCard}>
+              <View style={styles.emptyContent}>
+                <Feather name="folder" size={32} color={theme.textSecondary} />
+                <ThemedText type="body" style={styles.emptyText}>
+                  No programs yet
+                </ThemedText>
+                <ThemedText type="small" style={styles.emptySubtext}>
+                  Create your first program below
+                </ThemedText>
+              </View>
+            </Card>
+          ) : (
+            <View style={styles.routinesList}>
+              {userRoutines.map((routine) => {
+                const isActive = activeRoutine?.id === routine.id;
+                return (
+                  <Card
+                    key={routine.id}
+                    elevation={isActive ? 2 : 1}
+                    onPress={() => navigation.navigate("RoutineDetail", { routineId: routine.id })}
+                    style={isActive ? { ...styles.routineCard, borderColor: theme.success, borderWidth: 2 } : styles.routineCard}
+                  >
+                    <View style={styles.routineCardContent}>
+                      <View style={styles.routineInfo}>
+                        <View style={styles.routineHeader}>
+                          <ThemedText type="h4" style={styles.routineName}>
+                            {routine.name}
+                          </ThemedText>
+                          {isActive ? (
+                            <View style={[styles.activeBadge, { backgroundColor: theme.success + "20" }]}>
+                              <Feather name="check-circle" size={12} color={theme.success} />
+                              <ThemedText style={[styles.activeBadgeText, { color: theme.success }]}>
+                                Active
+                              </ThemedText>
+                            </View>
+                          ) : null}
+                        </View>
+                        {routine.description ? (
+                          <ThemedText type="small" style={[styles.routineDescription, { color: theme.textSecondary }]}>
+                            {routine.description}
+                          </ThemedText>
+                        ) : null}
+                        <View style={styles.routineMeta}>
+                          <View style={styles.metaItem}>
+                            <Feather name="calendar" size={12} color={theme.textSecondary} />
+                            <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                              {routine.trainingDaysPerWeek} days/week
+                            </ThemedText>
+                          </View>
+                          <View style={styles.metaItem}>
+                            <Feather name="layers" size={12} color={theme.textSecondary} />
+                            <ThemedText type="small" style={{ color: theme.textSecondary }}>
+                              {routine.splitType || "Custom"}
+                            </ThemedText>
+                          </View>
+                        </View>
+                      </View>
+                      <Feather name="chevron-right" size={20} color={theme.textSecondary} />
+                    </View>
+                  </Card>
+                );
+              })}
             </View>
-          </Card>
+          )}
         </View>
 
         <View style={styles.section}>
@@ -316,5 +383,52 @@ const styles = StyleSheet.create({
   templateBadgeText: {
     color: Colors.dark.primary,
     fontSize: 10,
+  },
+  routinesList: {
+    gap: Spacing.sm,
+  },
+  routineCard: {
+    marginBottom: 0,
+  },
+  routineCardContent: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  routineInfo: {
+    flex: 1,
+  },
+  routineHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  routineName: {
+    flex: 1,
+  },
+  activeBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.sm,
+  },
+  activeBadgeText: {
+    ...Typography.small,
+    fontSize: 10,
+    fontWeight: "600",
+  },
+  routineDescription: {
+    marginTop: 2,
+  },
+  routineMeta: {
+    flexDirection: "row",
+    gap: Spacing.md,
+    marginTop: Spacing.sm,
+  },
+  metaItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
 });

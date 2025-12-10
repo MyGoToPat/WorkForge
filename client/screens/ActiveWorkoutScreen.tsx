@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   View,
   StyleSheet,
@@ -31,6 +31,20 @@ import { Button } from "@/components/Button";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, getApiUrl } from "@/lib/query-client";
 import { Spacing, BorderRadius, Colors, Typography } from "@/constants/theme";
+import type { Routine, RoutineDay, RoutineExercise, Exercise } from "@shared/schema";
+
+interface RoutineExerciseWithDetails extends RoutineExercise {
+  exercise: Exercise;
+}
+
+interface RoutineDayWithExercises extends RoutineDay {
+  exercises: RoutineExerciseWithDetails[];
+}
+
+interface RoutineDetails {
+  routine: Routine;
+  days: RoutineDayWithExercises[];
+}
 
 interface SetData {
   id?: string;
@@ -104,6 +118,7 @@ export default function ActiveWorkoutScreen() {
   const [selectedPainArea, setSelectedPainArea] = useState<string | null>(null);
   const [painLevel, setPainLevel] = useState(3);
   const [isSubstituting, setIsSubstituting] = useState(false);
+  const [hasInitialized, setHasInitialized] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const restTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -115,6 +130,57 @@ export default function ActiveWorkoutScreen() {
   const { data: exerciseLibrary } = useQuery<any[]>({
     queryKey: ["/api/exercises"],
   });
+
+  // Query for active routine
+  const { data: activeRoutine, isFetched: isActiveRoutineFetched } = useQuery<Routine | null>({
+    queryKey: ['/api/user-routines/active', user?.id],
+    enabled: !!user?.id,
+  });
+
+  // Query for active routine details - only enabled if there IS an active routine
+  const { data: activeRoutineDetails, isFetched: isDetailsFetched } = useQuery<RoutineDetails>({
+    queryKey: ['/api/user-routines/detail', activeRoutine?.id],
+    enabled: !!activeRoutine?.id,
+  });
+  
+  // Determine if routine queries have settled
+  // If no active routine exists, we don't need to wait for details
+  const isRoutineResolved = isActiveRoutineFetched && (!activeRoutine || isDetailsFetched);
+
+  // Get today's workout from active routine
+  const todaysWorkout = useMemo(() => {
+    if (!activeRoutineDetails?.days?.length) return null;
+    
+    const dayOfWeek = new Date().getDay();
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const todayName = dayNames[dayOfWeek];
+    
+    // First, try to match by scheduledDay (e.g., "Monday", "Tuesday")
+    const scheduledDay = activeRoutineDetails.days.find(day => 
+      day.scheduledDay?.toLowerCase() === todayName.toLowerCase()
+    );
+    
+    if (scheduledDay && scheduledDay.exercises.length > 0) {
+      return {
+        dayName: scheduledDay.dayName,
+        exercises: scheduledDay.exercises,
+      };
+    }
+    
+    // Fallback: Use the first day with exercises
+    const firstDayWithExercises = activeRoutineDetails.days.find(day => 
+      day.exercises && day.exercises.length > 0
+    );
+    
+    if (firstDayWithExercises) {
+      return {
+        dayName: firstDayWithExercises.dayName,
+        exercises: firstDayWithExercises.exercises,
+      };
+    }
+    
+    return null;
+  }, [activeRoutineDetails]);
 
   const createSessionMutation = useMutation({
     mutationFn: async () => {
@@ -168,9 +234,8 @@ export default function ActiveWorkoutScreen() {
     },
   });
 
+  // Start elapsed timer on mount
   useEffect(() => {
-    initializeWorkout();
-    
     timerRef.current = setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
@@ -180,11 +245,18 @@ export default function ActiveWorkoutScreen() {
       if (restTimerRef.current) clearInterval(restTimerRef.current);
     };
   }, []);
+  
+  // Initialize workout only after routine queries have settled
+  useEffect(() => {
+    if (!hasInitialized && isRoutineResolved && user?.id && exerciseLibrary?.length) {
+      setHasInitialized(true);
+      initializeWorkout(todaysWorkout);
+    }
+  }, [hasInitialized, isRoutineResolved, user?.id, exerciseLibrary, todaysWorkout]);
 
-  const initializeWorkout = async () => {
+  const initializeWorkout = async (resolvedTodaysWorkout: typeof todaysWorkout) => {
     if (!user?.id || !exerciseLibrary?.length) {
-      setTimeout(initializeWorkout, 500);
-      return;
+      return; // Guard already checked in useEffect
     }
 
     setIsGenerating(true);
@@ -192,41 +264,86 @@ export default function ActiveWorkoutScreen() {
       const session = await createSessionMutation.mutateAsync();
       setSessionId(session.id);
 
-      const workout: GeneratedWorkout = await generateWorkoutMutation.mutateAsync();
-      setWorkoutNotes(workout.notes);
-
       const exerciseMap = new Map(exerciseLibrary.map(e => [e.id, e]));
       const workoutExercises: WorkoutExercise[] = [];
+      let workoutNotes = "";
 
-      for (let i = 0; i < workout.exercises.length; i++) {
-        const planItem = workout.exercises[i];
-        const exerciseInfo = exerciseMap.get(planItem.exerciseId);
+      // Check if we have an active routine with today's workout
+      if (resolvedTodaysWorkout && resolvedTodaysWorkout.exercises.length > 0) {
+        // Use exercises from active routine
+        workoutNotes = `Today's workout: ${resolvedTodaysWorkout.dayName}`;
         
-        if (!exerciseInfo) continue;
+        for (let i = 0; i < resolvedTodaysWorkout.exercises.length; i++) {
+          const routineEx = resolvedTodaysWorkout.exercises[i];
+          const exerciseInfo = routineEx.exercise || exerciseMap.get(routineEx.exerciseId);
+          
+          if (!exerciseInfo) continue;
 
-        const sessionExercise = await createSessionExerciseMutation.mutateAsync({
-          sessionId: session.id,
-          exerciseId: planItem.exerciseId,
-          orderIndex: i,
-          plannedSets: planItem.sets,
-          plannedReps: planItem.reps,
-          plannedIntensity: planItem.intensity,
-        });
+          const plannedReps = routineEx.repsMin === routineEx.repsMax 
+            ? routineEx.repsMin 
+            : Math.round((routineEx.repsMin + routineEx.repsMax) / 2);
+          const plannedIntensity = routineEx.targetRpe ? `RPE ${routineEx.targetRpe}` : "RPE 7-8";
 
-        workoutExercises.push({
-          id: exerciseInfo.id,
-          sessionExerciseId: sessionExercise.id,
-          exerciseId: planItem.exerciseId,
-          name: exerciseInfo.name,
-          muscleTarget: exerciseInfo.muscleTarget,
-          plannedSets: planItem.sets,
-          plannedReps: planItem.reps,
-          plannedIntensity: planItem.intensity,
-          completedSets: 0,
-          sets: [],
-        });
+          const sessionExercise = await createSessionExerciseMutation.mutateAsync({
+            sessionId: session.id,
+            exerciseId: routineEx.exerciseId,
+            orderIndex: i,
+            plannedSets: routineEx.sets,
+            plannedReps,
+            plannedIntensity,
+          });
+
+          workoutExercises.push({
+            id: exerciseInfo.id,
+            sessionExerciseId: sessionExercise.id,
+            exerciseId: routineEx.exerciseId,
+            name: exerciseInfo.name,
+            muscleTarget: exerciseInfo.muscleTarget,
+            plannedSets: routineEx.sets,
+            plannedReps,
+            plannedIntensity,
+            completedSets: 0,
+            sets: [],
+          });
+        }
       }
 
+      // Fallback: Generate workout using Pat AI if no active routine
+      if (workoutExercises.length === 0) {
+        const workout: GeneratedWorkout = await generateWorkoutMutation.mutateAsync();
+        workoutNotes = workout.notes;
+
+        for (let i = 0; i < workout.exercises.length; i++) {
+          const planItem = workout.exercises[i];
+          const exerciseInfo = exerciseMap.get(planItem.exerciseId);
+          
+          if (!exerciseInfo) continue;
+
+          const sessionExercise = await createSessionExerciseMutation.mutateAsync({
+            sessionId: session.id,
+            exerciseId: planItem.exerciseId,
+            orderIndex: i,
+            plannedSets: planItem.sets,
+            plannedReps: planItem.reps,
+            plannedIntensity: planItem.intensity,
+          });
+
+          workoutExercises.push({
+            id: exerciseInfo.id,
+            sessionExerciseId: sessionExercise.id,
+            exerciseId: planItem.exerciseId,
+            name: exerciseInfo.name,
+            muscleTarget: exerciseInfo.muscleTarget,
+            plannedSets: planItem.sets,
+            plannedReps: planItem.reps,
+            plannedIntensity: planItem.intensity,
+            completedSets: 0,
+            sets: [],
+          });
+        }
+      }
+
+      // Final fallback: use first 5 exercises from library
       if (workoutExercises.length === 0) {
         const fallbackExercises = exerciseLibrary.slice(0, 5);
         for (let i = 0; i < fallbackExercises.length; i++) {
@@ -256,7 +373,8 @@ export default function ActiveWorkoutScreen() {
       }
 
       setExercises(workoutExercises);
-      setPatMessage(workout.notes || "Let's get started! Focus on form and controlled tempo.");
+      setWorkoutNotes(workoutNotes);
+      setPatMessage(workoutNotes || "Let's get started! Focus on form and controlled tempo.");
       setIsPatSpeaking(true);
       setTimeout(() => setIsPatSpeaking(false), 5000);
     } catch (error) {

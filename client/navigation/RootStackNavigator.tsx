@@ -8,6 +8,7 @@ import ReadinessInputScreen from "@/screens/ReadinessInputScreen";
 import ManualRoutineBuilderScreen from "@/screens/ManualRoutineBuilderScreen";
 import CardioLogScreen from "@/screens/CardioLogScreen";
 import HIITTimerScreen from "@/screens/HIITTimerScreen";
+import RoutineDetailScreen from "@/screens/RoutineDetailScreen";
 import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -22,6 +23,7 @@ export type RootStackParamList = {
   ManualRoutineBuilder: { template?: TemplateType } | undefined;
   CardioLog: undefined;
   HIITTimer: undefined;
+  RoutineDetail: { routineId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -100,6 +102,14 @@ export default function RootStackNavigator() {
               presentation: "fullScreenModal",
               headerShown: false,
               animation: "slide_from_bottom",
+            }}
+          />
+          <Stack.Screen
+            name="RoutineDetail"
+            component={RoutineDetailScreen}
+            options={{
+              presentation: "modal",
+              headerTitle: "Program Details",
             }}
           />
         </>

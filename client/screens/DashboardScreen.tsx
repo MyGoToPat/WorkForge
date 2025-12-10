@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useMemo } from "react";
 import {
   View,
   StyleSheet,
@@ -25,6 +25,20 @@ import { useScreenOptions } from "@/hooks/useScreenOptions";
 import { Spacing, BorderRadius, Colors, Typography, Shadows } from "@/constants/theme";
 import type { RootStackParamList } from "@/navigation/RootStackNavigator";
 import { getApiUrl } from "@/lib/query-client";
+import type { Routine, RoutineDay, RoutineExercise, Exercise } from "@shared/schema";
+
+interface RoutineExerciseWithDetails extends RoutineExercise {
+  exercise: Exercise;
+}
+
+interface RoutineDayWithExercises extends RoutineDay {
+  exercises: RoutineExerciseWithDetails[];
+}
+
+interface RoutineDetails {
+  routine: Routine;
+  days: RoutineDayWithExercises[];
+}
 
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
@@ -62,11 +76,34 @@ export default function DashboardScreen() {
     enabled: !!user?.id,
   });
 
+  const { data: activeRoutine, refetch: refetchActiveRoutine } = useQuery<Routine | null>({
+    queryKey: ['/api/user-routines/active', user?.id],
+    enabled: !!user?.id,
+  });
+
+  const { data: activeRoutineDetails, refetch: refetchActiveRoutineDetails } = useQuery<RoutineDetails>({
+    queryKey: ['/api/user-routines/detail', activeRoutine?.id],
+    enabled: !!activeRoutine?.id,
+  });
+
+  const todaysWorkout = useMemo(() => {
+    if (!activeRoutineDetails?.days?.length) return null;
+    
+    const today = new Date();
+    const dayNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    const todayName = dayNames[today.getDay()];
+    
+    const scheduledDay = activeRoutineDetails.days.find(d => d.scheduledDay === todayName);
+    if (scheduledDay) return scheduledDay;
+    
+    return activeRoutineDetails.days[0];
+  }, [activeRoutineDetails]);
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([refetchReadiness(), refetchGamification(), refetchSessions(), refetchMuscleVolume(), refetchCardioStats()]);
+    await Promise.all([refetchReadiness(), refetchGamification(), refetchSessions(), refetchMuscleVolume(), refetchCardioStats(), refetchActiveRoutine(), refetchActiveRoutineDetails()]);
     setRefreshing(false);
-  }, [refetchReadiness, refetchGamification, refetchSessions, refetchMuscleVolume, refetchCardioStats]);
+  }, [refetchReadiness, refetchGamification, refetchSessions, refetchMuscleVolume, refetchCardioStats, refetchActiveRoutine, refetchActiveRoutineDetails]);
 
   const todayReadiness = readinessData as any;
   const hasReadinessToday = !!todayReadiness?.createdAt && 
@@ -234,50 +271,90 @@ export default function DashboardScreen() {
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(200)}>
-          <Card style={styles.todayCard} elevation={1}>
-            <View style={styles.todayHeader}>
-              <View style={styles.patBadge}>
-                <Feather name="cpu" size={16} color={Colors.dark.patAccent} />
+          <Pressable onPress={todaysWorkout ? handleStartWorkout : undefined}>
+            <Card style={styles.todayCard} elevation={1}>
+              <View style={styles.todayHeader}>
+                <View style={styles.patBadge}>
+                  <Feather name={todaysWorkout ? "play-circle" : "cpu"} size={16} color={Colors.dark.patAccent} />
+                </View>
+                <ThemedText type="h4">Today's Workout</ThemedText>
               </View>
-              <ThemedText type="h4">Today's Workout</ThemedText>
-            </View>
-            {currentBlock && (
-              <View style={styles.blockBadge}>
-                <Feather 
-                  name={getBlockIcon(currentBlock.phase)} 
-                  size={12} 
-                  color={getBlockColor(currentBlock.phase)} 
-                />
-                <ThemedText type="small" style={[styles.blockBadgeText, { color: getBlockColor(currentBlock.phase) }]}>
-                  {currentBlock.name}
-                </ThemedText>
-                <ThemedText type="small" style={styles.blockReps}>
-                  {currentBlock.repRanges} reps
-                </ThemedText>
-              </View>
-            )}
-            <ThemedText type="body" style={styles.todayDescription}>
-              {currentBlock?.phase === "hypertrophy" ? "Hypertrophy Focus - Volume Building" : 
-               currentBlock?.phase === "strength" ? "Strength Focus - Heavy Compounds" :
-               currentBlock?.phase === "power" ? "Power Focus - Explosive Training" :
-               currentBlock?.phase === "deload" ? "Deload - Recovery Week" :
-               "AI-Designed Session"}
-            </ThemedText>
-            <View style={styles.todayDetails}>
-              <View style={styles.todayDetail}>
-                <Feather name="layers" size={16} color={Colors.dark.textSecondary} />
-                <ThemedText type="small" style={styles.todayDetailText}>
-                  5 exercises
-                </ThemedText>
-              </View>
-              <View style={styles.todayDetail}>
-                <Feather name="target" size={16} color={Colors.dark.textSecondary} />
-                <ThemedText type="small" style={styles.todayDetailText}>
-                  {currentBlock?.intensityRange || "RPE 7-8"}
-                </ThemedText>
-              </View>
-            </View>
-          </Card>
+              {todaysWorkout ? (
+                <>
+                  <View style={styles.blockBadge}>
+                    <Feather name="calendar" size={12} color={Colors.dark.primary} />
+                    <ThemedText type="small" style={[styles.blockBadgeText, { color: Colors.dark.primary }]}>
+                      {activeRoutineDetails?.routine?.name}
+                    </ThemedText>
+                  </View>
+                  <ThemedText type="body" style={styles.todayDescription}>
+                    {todaysWorkout.dayName}
+                  </ThemedText>
+                  <View style={styles.todayExercisesList}>
+                    {todaysWorkout.exercises.slice(0, 4).map((ex, idx) => (
+                      <View key={ex.id} style={styles.todayExerciseItem}>
+                        <View style={styles.todayExerciseIndex}>
+                          <ThemedText type="small" style={styles.todayExerciseIndexText}>{idx + 1}</ThemedText>
+                        </View>
+                        <ThemedText type="small" style={styles.todayExerciseName} numberOfLines={1}>
+                          {ex.exercise?.name || "Exercise"}
+                        </ThemedText>
+                        <ThemedText type="small" style={styles.todayExerciseSets}>
+                          {ex.sets}x{ex.repsMin === ex.repsMax ? ex.repsMin : `${ex.repsMin}-${ex.repsMax}`}
+                        </ThemedText>
+                      </View>
+                    ))}
+                    {todaysWorkout.exercises.length > 4 ? (
+                      <ThemedText type="small" style={styles.moreExercisesText}>
+                        +{todaysWorkout.exercises.length - 4} more exercises
+                      </ThemedText>
+                    ) : null}
+                  </View>
+                  <View style={styles.todayDetails}>
+                    <View style={styles.todayDetail}>
+                      <Feather name="layers" size={16} color={Colors.dark.textSecondary} />
+                      <ThemedText type="small" style={styles.todayDetailText}>
+                        {todaysWorkout.exercises.length} exercises
+                      </ThemedText>
+                    </View>
+                    <View style={styles.tapToStartBadge}>
+                      <Feather name="play" size={12} color={Colors.dark.success} />
+                      <ThemedText type="small" style={styles.tapToStartText}>
+                        Tap to start
+                      </ThemedText>
+                    </View>
+                  </View>
+                </>
+              ) : (
+                <>
+                  {currentBlock && (
+                    <View style={styles.blockBadge}>
+                      <Feather 
+                        name={getBlockIcon(currentBlock.phase)} 
+                        size={12} 
+                        color={getBlockColor(currentBlock.phase)} 
+                      />
+                      <ThemedText type="small" style={[styles.blockBadgeText, { color: getBlockColor(currentBlock.phase) }]}>
+                        {currentBlock.name}
+                      </ThemedText>
+                      <ThemedText type="small" style={styles.blockReps}>
+                        {currentBlock.repRanges} reps
+                      </ThemedText>
+                    </View>
+                  )}
+                  <ThemedText type="body" style={styles.todayDescription}>
+                    {activeRoutine ? "Rest Day" : "No active program selected"}
+                  </ThemedText>
+                  <View style={styles.noRoutineHint}>
+                    <Feather name="info" size={14} color={Colors.dark.textSecondary} />
+                    <ThemedText type="small" style={styles.noRoutineHintText}>
+                      {activeRoutine ? "Check your Programs tab for your schedule" : "Go to Programs to select a workout routine"}
+                    </ThemedText>
+                  </View>
+                </>
+              )}
+            </Card>
+          </Pressable>
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(350)}>
@@ -878,5 +955,64 @@ const styles = StyleSheet.create({
   legendText: {
     color: Colors.dark.textSecondary,
     fontSize: 11,
+  },
+  todayExercisesList: {
+    marginBottom: Spacing.md,
+  },
+  todayExerciseItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: Spacing.xs,
+    gap: Spacing.sm,
+  },
+  todayExerciseIndex: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: Colors.dark.backgroundSecondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  todayExerciseIndexText: {
+    color: Colors.dark.textSecondary,
+    fontSize: 10,
+    fontWeight: "600",
+  },
+  todayExerciseName: {
+    flex: 1,
+    color: Colors.dark.text,
+  },
+  todayExerciseSets: {
+    color: Colors.dark.textSecondary,
+    fontSize: 12,
+  },
+  moreExercisesText: {
+    color: Colors.dark.primary,
+    textAlign: "center",
+    marginTop: Spacing.xs,
+  },
+  tapToStartBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: Colors.dark.success + "20",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+  },
+  tapToStartText: {
+    color: Colors.dark.success,
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  noRoutineHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    marginTop: Spacing.sm,
+  },
+  noRoutineHintText: {
+    color: Colors.dark.textSecondary,
+    flex: 1,
   },
 });
