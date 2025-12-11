@@ -1,0 +1,559 @@
+# HIIT Configuration UI - MISSING IMPLEMENTATION
+
+---
+
+## INSTRUCTIONS FOR REPLIT
+
+**Context:** You already added `cardio_subtype = 'hiit'` to the database and classified exercises correctly. However, the UI does not use this field. HIIT exercises (Assault Bike, Battle Ropes, Rowing Machine, etc.) currently show a simple duration input like steady-state cardio.
+
+**Your Task:** Build the HIITConfigModal component so that when a user adds a HIIT exercise to a routine, they can configure:
+- Work time (in seconds)
+- Rest time (in seconds)
+- Number of rounds
+
+**Do NOT break existing functionality:**
+- Steady-state cardio should still use simple duration input
+- Strength exercises should still use sets/reps input
+
+**Files to create/modify:**
+1. CREATE: `client/components/HIITConfigModal.tsx` (full code provided below)
+2. MODIFY: Routine builder screen to check `cardio_subtype` and show the correct modal
+3. MODIFY: Routine exercise display to show interval format for HIIT exercises
+
+---
+
+> **PROBLEM:** The database has `cardio_subtype = 'hiit'` but the UI doesn't use it. HIIT exercises show simple duration input instead of interval configuration.
+
+> **REQUIRED:** When user adds a HIIT exercise to a routine, show a configuration modal that lets them set work time, rest time, and rounds.
+
+---
+
+## WHAT NEEDS TO BE BUILT
+
+### Current Behavior (WRONG):
+```
+User adds "Assault Bike" → Shows "15 min" duration input → Saves as simple duration
+```
+
+### Expected Behavior (CORRECT):
+```
+User adds "Assault Bike" → Opens HIIT Config Modal → User sets:
+  - Work: 15 seconds
+  - Rest: 30 seconds  
+  - Rounds: 4
+→ Saves as interval configuration
+→ Displays as "Assault Bike - 4 × 15s work / 30s rest"
+```
+
+---
+
+## STEP 1: Create HIITConfigModal Component
+
+Create file: `client/components/HIITConfigModal.tsx`
+
+```tsx
+import React, { useState } from 'react';
+import { View, Text, TouchableOpacity, Modal, StyleSheet } from 'react-native';
+import Slider from '@react-native-community/slider';
+
+interface HIITConfig {
+  mode: 'intervals' | 'duration';
+  workSeconds: number;
+  restSeconds: number;
+  rounds: number;
+}
+
+interface Props {
+  visible: boolean;
+  exerciseName: string;
+  onSave: (config: HIITConfig) => void;
+  onClose: () => void;
+}
+
+const PRESETS = {
+  tabata: { workSeconds: 20, restSeconds: 10, rounds: 8, label: 'Tabata (20/10 × 8)' },
+  '30_30': { workSeconds: 30, restSeconds: 30, rounds: 10, label: '30/30 × 10' },
+  sprint: { workSeconds: 15, restSeconds: 45, rounds: 8, label: 'Sprint (15/45 × 8)' },
+  endurance: { workSeconds: 60, restSeconds: 30, rounds: 6, label: 'Endurance (60/30 × 6)' },
+};
+
+export function HIITConfigModal({ visible, exerciseName, onSave, onClose }: Props) {
+  const [workSeconds, setWorkSeconds] = useState(20);
+  const [restSeconds, setRestSeconds] = useState(10);
+  const [rounds, setRounds] = useState(8);
+  const [selectedPreset, setSelectedPreset] = useState<string | null>('tabata');
+
+  const applyPreset = (presetKey: string) => {
+    const preset = PRESETS[presetKey as keyof typeof PRESETS];
+    setWorkSeconds(preset.workSeconds);
+    setRestSeconds(preset.restSeconds);
+    setRounds(preset.rounds);
+    setSelectedPreset(presetKey);
+  };
+
+  const handleSave = () => {
+    onSave({
+      mode: 'intervals',
+      workSeconds,
+      restSeconds,
+      rounds,
+    });
+  };
+
+  const totalTime = (workSeconds + restSeconds) * rounds;
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent>
+      <View style={styles.overlay}>
+        <View style={styles.modal}>
+          {/* Header */}
+          <View style={styles.header}>
+            <Text style={styles.title}>Configure {exerciseName}</Text>
+            <TouchableOpacity onPress={onClose}>
+              <Text style={styles.closeButton}>✕</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Preset Buttons */}
+          <Text style={styles.sectionLabel}>Quick Presets</Text>
+          <View style={styles.presetRow}>
+            {Object.entries(PRESETS).map(([key, preset]) => (
+              <TouchableOpacity
+                key={key}
+                style={[
+                  styles.presetButton,
+                  selectedPreset === key && styles.presetButtonSelected,
+                ]}
+                onPress={() => applyPreset(key)}
+              >
+                <Text style={[
+                  styles.presetText,
+                  selectedPreset === key && styles.presetTextSelected,
+                ]}>
+                  {preset.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Work Time Slider */}
+          <View style={styles.sliderSection}>
+            <View style={styles.sliderHeader}>
+              <Text style={styles.sliderLabel}>Work Time</Text>
+              <Text style={styles.sliderValue}>{workSeconds} seconds</Text>
+            </View>
+            <Slider
+              style={styles.slider}
+              minimumValue={5}
+              maximumValue={120}
+              step={5}
+              value={workSeconds}
+              onValueChange={(v) => {
+                setWorkSeconds(v);
+                setSelectedPreset(null);
+              }}
+              minimumTrackTintColor="#22c55e"
+              maximumTrackTintColor="#374151"
+              thumbTintColor="#22c55e"
+            />
+            <View style={styles.sliderMarks}>
+              <Text style={styles.mark}>5s</Text>
+              <Text style={styles.mark}>60s</Text>
+              <Text style={styles.mark}>120s</Text>
+            </View>
+          </View>
+
+          {/* Rest Time Slider */}
+          <View style={styles.sliderSection}>
+            <View style={styles.sliderHeader}>
+              <Text style={styles.sliderLabel}>Rest Time</Text>
+              <Text style={styles.sliderValue}>{restSeconds} seconds</Text>
+            </View>
+            <Slider
+              style={styles.slider}
+              minimumValue={5}
+              maximumValue={180}
+              step={5}
+              value={restSeconds}
+              onValueChange={(v) => {
+                setRestSeconds(v);
+                setSelectedPreset(null);
+              }}
+              minimumTrackTintColor="#ef4444"
+              maximumTrackTintColor="#374151"
+              thumbTintColor="#ef4444"
+            />
+            <View style={styles.sliderMarks}>
+              <Text style={styles.mark}>5s</Text>
+              <Text style={styles.mark}>90s</Text>
+              <Text style={styles.mark}>180s</Text>
+            </View>
+          </View>
+
+          {/* Rounds Slider */}
+          <View style={styles.sliderSection}>
+            <View style={styles.sliderHeader}>
+              <Text style={styles.sliderLabel}>Rounds</Text>
+              <Text style={styles.sliderValue}>{rounds} rounds</Text>
+            </View>
+            <Slider
+              style={styles.slider}
+              minimumValue={2}
+              maximumValue={20}
+              step={1}
+              value={rounds}
+              onValueChange={(v) => {
+                setRounds(v);
+                setSelectedPreset(null);
+              }}
+              minimumTrackTintColor="#8b5cf6"
+              maximumTrackTintColor="#374151"
+              thumbTintColor="#8b5cf6"
+            />
+            <View style={styles.sliderMarks}>
+              <Text style={styles.mark}>2</Text>
+              <Text style={styles.mark}>10</Text>
+              <Text style={styles.mark}>20</Text>
+            </View>
+          </View>
+
+          {/* Preview */}
+          <View style={styles.preview}>
+            <Text style={styles.previewTitle}>Workout Preview</Text>
+            <Text style={styles.previewText}>
+              {rounds} rounds of {workSeconds}s work / {restSeconds}s rest
+            </Text>
+            <Text style={styles.previewTotal}>
+              Total time: {formatTime(totalTime)}
+            </Text>
+          </View>
+
+          {/* Save Button */}
+          <TouchableOpacity style={styles.saveButton} onPress={handleSave}>
+            <Text style={styles.saveButtonText}>Save Configuration</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'flex-end',
+  },
+  modal: {
+    backgroundColor: '#1f2937',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    maxHeight: '90%',
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  title: {
+    color: '#fff',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  closeButton: {
+    color: '#9ca3af',
+    fontSize: 24,
+  },
+  sectionLabel: {
+    color: '#9ca3af',
+    fontSize: 14,
+    marginBottom: 10,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 24,
+  },
+  presetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#374151',
+    backgroundColor: '#111827',
+  },
+  presetButtonSelected: {
+    borderColor: '#8b5cf6',
+    backgroundColor: 'rgba(139, 92, 246, 0.2)',
+  },
+  presetText: {
+    color: '#9ca3af',
+    fontSize: 12,
+  },
+  presetTextSelected: {
+    color: '#8b5cf6',
+  },
+  sliderSection: {
+    marginBottom: 20,
+  },
+  sliderHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  sliderLabel: {
+    color: '#fff',
+    fontSize: 16,
+  },
+  sliderValue: {
+    color: '#8b5cf6',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  slider: {
+    width: '100%',
+    height: 40,
+  },
+  sliderMarks: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  mark: {
+    color: '#6b7280',
+    fontSize: 12,
+  },
+  preview: {
+    backgroundColor: '#111827',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 20,
+  },
+  previewTitle: {
+    color: '#9ca3af',
+    fontSize: 12,
+    marginBottom: 8,
+  },
+  previewText: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  previewTotal: {
+    color: '#22c55e',
+    fontSize: 14,
+    marginTop: 4,
+  },
+  saveButton: {
+    backgroundColor: '#8b5cf6',
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+  },
+  saveButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+});
+```
+
+---
+
+## STEP 2: Update Routine Builder to Use HIITConfigModal
+
+In the routine builder screen (wherever exercises are added to routines), add this logic:
+
+```tsx
+import { HIITConfigModal } from '../components/HIITConfigModal';
+
+// Add state for the modal
+const [showHIITModal, setShowHIITModal] = useState(false);
+const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
+
+// When user selects an exercise to add:
+const handleAddExercise = (exercise: Exercise) => {
+  // Check if this is a HIIT exercise
+  if (exercise.cardio_subtype === 'hiit') {
+    // Show HIIT config modal
+    setSelectedExercise(exercise);
+    setShowHIITModal(true);
+  } else if (exercise.exercise_type === 'cardio') {
+    // Steady-state cardio - show simple duration picker
+    setSelectedExercise(exercise);
+    setShowDurationModal(true);
+  } else {
+    // Strength exercise - use existing sets/reps flow (NO CHANGE)
+    addExerciseWithSetsReps(exercise);
+  }
+};
+
+// When HIIT config is saved:
+const handleHIITConfigSave = (config: HIITConfig) => {
+  if (selectedExercise) {
+    addExerciseToRoutine({
+      exercise_id: selectedExercise.id,
+      exercise_name: selectedExercise.name,
+      hiit_config: config, // Save the interval configuration
+    });
+  }
+  setShowHIITModal(false);
+  setSelectedExercise(null);
+};
+
+// In the JSX, add the modal:
+<HIITConfigModal
+  visible={showHIITModal}
+  exerciseName={selectedExercise?.name || ''}
+  onSave={handleHIITConfigSave}
+  onClose={() => setShowHIITModal(false)}
+/>
+```
+
+---
+
+## STEP 3: Update Exercise Display in Routine
+
+When displaying a HIIT exercise in the routine, show the interval config instead of just duration:
+
+```tsx
+// In the routine exercise list item:
+function RoutineExerciseItem({ exercise }) {
+  const renderExerciseDetails = () => {
+    if (exercise.hiit_config) {
+      // HIIT exercise - show intervals
+      const { workSeconds, restSeconds, rounds } = exercise.hiit_config;
+      return (
+        <Text style={styles.details}>
+          {rounds} × {workSeconds}s work / {restSeconds}s rest
+        </Text>
+      );
+    } else if (exercise.target_duration_seconds) {
+      // Steady-state cardio - show duration
+      const mins = Math.floor(exercise.target_duration_seconds / 60);
+      return <Text style={styles.details}>{mins} min</Text>;
+    } else {
+      // Strength - show sets/reps
+      return (
+        <Text style={styles.details}>
+          {exercise.sets} × {exercise.reps}
+        </Text>
+      );
+    }
+  };
+
+  return (
+    <View style={styles.exerciseItem}>
+      <Text style={styles.exerciseName}>{exercise.exercise_name}</Text>
+      {renderExerciseDetails()}
+    </View>
+  );
+}
+```
+
+**EXPECTED DISPLAY:**
+- Assault Bike → "4 × 15s work / 30s rest"
+- Battle Ropes → "8 × 20s work / 10s rest" (Tabata)
+- Treadmill Running → "30 min"
+- Bench Press → "3 × 10"
+
+---
+
+## STEP 4: Add Edit Functionality
+
+When user taps on a HIIT exercise in their routine, allow them to edit the config:
+
+```tsx
+const handleExercisePress = (exercise) => {
+  if (exercise.hiit_config) {
+    // Open HIIT modal with existing config
+    setSelectedExercise(exercise);
+    setExistingConfig(exercise.hiit_config);
+    setShowHIITModal(true);
+  }
+  // ... handle other exercise types
+};
+```
+
+Update HIITConfigModal to accept initial values:
+
+```tsx
+interface Props {
+  visible: boolean;
+  exerciseName: string;
+  initialConfig?: HIITConfig; // ADD THIS
+  onSave: (config: HIITConfig) => void;
+  onClose: () => void;
+}
+
+// In the component, use initialConfig to set default values:
+const [workSeconds, setWorkSeconds] = useState(initialConfig?.workSeconds || 20);
+const [restSeconds, setRestSeconds] = useState(initialConfig?.restSeconds || 10);
+const [rounds, setRounds] = useState(initialConfig?.rounds || 8);
+```
+
+---
+
+## STEP 5: Database - Ensure hiit_config Column Exists
+
+```sql
+-- This should already exist, but verify:
+ALTER TABLE routine_exercises
+  ADD COLUMN IF NOT EXISTS hiit_config JSONB;
+```
+
+Example stored value:
+```json
+{
+  "mode": "intervals",
+  "workSeconds": 15,
+  "restSeconds": 30,
+  "rounds": 4
+}
+```
+
+---
+
+## VERIFICATION CHECKLIST
+
+After implementation, test these scenarios:
+
+1. **Add Assault Bike to routine:**
+   - [ ] HIIT Config Modal opens (NOT simple duration input)
+   - [ ] Preset buttons work (Tabata fills in 20/10/8)
+   - [ ] Sliders update values
+   - [ ] Preview shows correct calculation
+   - [ ] Save stores hiit_config in database
+
+2. **View routine with HIIT exercise:**
+   - [ ] Shows "4 × 15s work / 30s rest" (NOT "15 min")
+
+3. **Edit HIIT exercise:**
+   - [ ] Tapping exercise opens modal with saved values
+   - [ ] Can modify and save changes
+
+4. **Add Treadmill Running (steady-state):**
+   - [ ] Shows simple duration input (NOT HIIT modal)
+   - [ ] Saves as target_duration_seconds
+
+5. **Add Bench Press (strength):**
+   - [ ] Shows sets/reps input (NO CHANGE from before)
+
+---
+
+## SUMMARY
+
+| Exercise Type | cardio_subtype | UI Component | Stored As |
+|--------------|----------------|--------------|-----------|
+| Assault Bike | hiit | HIITConfigModal | hiit_config JSON |
+| Battle Ropes | hiit | HIITConfigModal | hiit_config JSON |
+| Rowing Machine | hiit | HIITConfigModal | hiit_config JSON |
+| Treadmill Run | steady_state | Duration Picker | target_duration_seconds |
+| Bench Press | NULL | Sets/Reps Picker | sets, reps, weight |

@@ -58,6 +58,14 @@ interface WorkoutDay {
   exercises: RoutineExercise[];
 }
 
+interface HIITConfig {
+  mode: "intervals" | "duration";
+  workSeconds: number;
+  restSeconds: number;
+  rounds: number;
+  preset?: string;
+}
+
 interface RoutineExercise {
   id: string;
   exerciseId: string;
@@ -72,8 +80,10 @@ interface RoutineExercise {
   supersetGroupId: string | null;
   isSelected: boolean;
   isCardio?: boolean;
+  isHIIT?: boolean;
   durationSeconds?: number;
   distanceMeters?: number;
+  hiitConfig?: HIITConfig;
 }
 
 const formatDuration = (seconds: number): string => {
@@ -418,10 +428,11 @@ export default function ManualRoutineBuilderScreen() {
 
   const handleComposerConfirm = (result: { 
     exercise: Exercise; 
-    config: { sets: number; repsMin: number; repsMax: number; restSeconds: number; rpeTarget: number | null; notes: string; isCardio?: boolean; durationSeconds?: number; distanceMeters?: number }
+    config: { sets: number; repsMin: number; repsMax: number; restSeconds: number; rpeTarget: number | null; notes: string; isCardio?: boolean; isHIIT?: boolean; durationSeconds?: number; distanceMeters?: number; hiitConfig?: HIITConfig }
   }) => {
     const { exercise, config } = result;
     const isCardio = config.isCardio || exercise.exerciseType === 'cardio';
+    const isHIIT = config.isHIIT || false;
     
     if (composerMode === "edit" && selectedExercise) {
       const newDays = [...days];
@@ -441,8 +452,10 @@ export default function ManualRoutineBuilderScreen() {
           rpeTarget: config.rpeTarget,
           notes: config.notes,
           isCardio,
+          isHIIT,
           durationSeconds: config.durationSeconds,
           distanceMeters: config.distanceMeters,
+          hiitConfig: config.hiitConfig,
         };
         setDays(newDays);
       }
@@ -461,8 +474,10 @@ export default function ManualRoutineBuilderScreen() {
         supersetGroupId: exerciseToReplace.supersetGroupId,
         isSelected: false,
         isCardio,
+        isHIIT,
         durationSeconds: config.durationSeconds,
         distanceMeters: config.distanceMeters,
+        hiitConfig: config.hiitConfig,
       };
       const newDays = [...days];
       const dayExercises = newDays[selectedDayIndex].exercises;
@@ -488,8 +503,10 @@ export default function ManualRoutineBuilderScreen() {
         supersetGroupId: null,
         isSelected: false,
         isCardio,
+        isHIIT,
         durationSeconds: config.durationSeconds,
         distanceMeters: config.distanceMeters,
+        hiitConfig: config.hiitConfig,
       };
       const newDays = [...days];
       newDays[selectedDayIndex].exercises.push(newExercise);
@@ -855,6 +872,11 @@ export default function ManualRoutineBuilderScreen() {
                   restSeconds: selectedExercise.restSeconds,
                   rpeTarget: selectedExercise.rpeTarget,
                   notes: selectedExercise.notes,
+                  isCardio: selectedExercise.isCardio,
+                  isHIIT: selectedExercise.isHIIT,
+                  durationSeconds: selectedExercise.durationSeconds,
+                  distanceMeters: selectedExercise.distanceMeters,
+                  hiitConfig: selectedExercise.hiitConfig,
                 }
               : undefined
           }
@@ -951,14 +973,22 @@ function DraggableExerciseCard({
             <ThemedText type="body" numberOfLines={1} style={styles.exerciseNameText}>
               {exercise.exerciseName}
             </ThemedText>
-            {exercise.isCardio ? (
+            {exercise.isHIIT ? (
+              <View style={[styles.cardioTag, styles.hiitTag]}>
+                <Feather name="zap" size={10} color={Colors.dark.warning} />
+              </View>
+            ) : exercise.isCardio ? (
               <View style={styles.cardioTag}>
                 <Feather name="heart" size={10} color={Colors.dark.danger} />
               </View>
             ) : null}
           </View>
           <ThemedText type="small" style={styles.exerciseMeta}>
-            {exercise.isCardio ? (
+            {exercise.isHIIT && exercise.hiitConfig ? (
+              <>
+                {exercise.hiitConfig.rounds} x {exercise.hiitConfig.workSeconds}s work / {exercise.hiitConfig.restSeconds}s rest
+              </>
+            ) : exercise.isCardio ? (
               <>
                 {exercise.durationSeconds ? formatDuration(exercise.durationSeconds) : "30 min"}
                 {exercise.distanceMeters ? ` | ${formatDistance(exercise.distanceMeters)}` : ""}
@@ -1175,6 +1205,9 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     backgroundColor: Colors.dark.danger + "20",
     borderRadius: BorderRadius.xs,
+  },
+  hiitTag: {
+    backgroundColor: Colors.dark.warning + "20",
   },
   exerciseMeta: {
     opacity: 0.6,

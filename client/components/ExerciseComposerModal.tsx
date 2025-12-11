@@ -20,6 +20,7 @@ import { Button } from "@/components/Button";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/hooks/useAuth";
 import { Spacing, Colors, BorderRadius, Typography } from "@/constants/theme";
+import { HIITConfigModal, type HIITConfig } from "@/components/HIITConfigModal";
 import type { Exercise } from "@shared/schema";
 
 const MUSCLE_GROUPS = [
@@ -54,6 +55,8 @@ interface ExerciseConfig {
   durationSeconds?: number;
   distanceMeters?: number;
   isCardio?: boolean;
+  isHIIT?: boolean;
+  hiitConfig?: HIITConfig;
 }
 
 interface ExerciseComposerResult {
@@ -124,6 +127,8 @@ export function ExerciseComposerModal({
     filterMuscle || "All"
   );
   const [selectedEquipment, setSelectedEquipment] = useState("All");
+  const [showHIITModal, setShowHIITModal] = useState(false);
+  const [pendingHIITExercise, setPendingHIITExercise] = useState<Exercise | null>(null);
 
   const { data: exercises = [] } = useQuery<Exercise[]>({
     queryKey: ["/api/exercises"],
@@ -178,25 +183,66 @@ export function ExerciseComposerModal({
     return exercise?.exerciseType === 'cardio';
   };
 
+  const isHIITExercise = (exercise: Exercise | null): boolean => {
+    return exercise?.cardioSubtype === 'hiit';
+  };
+
   const handleSelectExercise = (exercise: Exercise) => {
     const isCardio = isCardioExercise(exercise);
+    const isHIIT = isHIITExercise(exercise);
+
+    if (isHIIT) {
+      setPendingHIITExercise(exercise);
+      setShowHIITModal(true);
+      return;
+    }
+
     if (mode === "edit") {
       setSelectedExercise(exercise);
       if (isCardio) {
         updateConfig({ 
           isCardio: true, 
+          isHIIT: false,
           durationSeconds: exercise.defaultDurationSeconds || 1800 
         });
       } else {
-        updateConfig({ isCardio: false });
+        updateConfig({ isCardio: false, isHIIT: false });
       }
     } else {
       const finalConfig = isCardio 
-        ? { ...config, isCardio: true, durationSeconds: exercise.defaultDurationSeconds || config.durationSeconds }
-        : { ...config, isCardio: false };
+        ? { ...config, isCardio: true, isHIIT: false, durationSeconds: exercise.defaultDurationSeconds || config.durationSeconds }
+        : { ...config, isCardio: false, isHIIT: false };
       onConfirm({ exercise, config: finalConfig });
       onClose();
     }
+  };
+
+  const handleHIITConfigSave = (hiitConfig: HIITConfig) => {
+    if (pendingHIITExercise) {
+      const totalDuration = (hiitConfig.workSeconds + hiitConfig.restSeconds) * hiitConfig.rounds;
+      const finalConfig: ExerciseConfig = {
+        ...config,
+        isCardio: true,
+        isHIIT: true,
+        hiitConfig,
+        durationSeconds: totalDuration,
+      };
+      
+      if (mode === "edit") {
+        setSelectedExercise(pendingHIITExercise);
+        setConfig(finalConfig);
+      } else {
+        onConfirm({ exercise: pendingHIITExercise, config: finalConfig });
+        onClose();
+      }
+    }
+    setShowHIITModal(false);
+    setPendingHIITExercise(null);
+  };
+
+  const handleHIITModalClose = () => {
+    setShowHIITModal(false);
+    setPendingHIITExercise(null);
   };
 
   const handleConfirmEdit = () => {
@@ -272,7 +318,56 @@ export function ExerciseComposerModal({
               </View>
             ) : null}
 
-            {config.isCardio || (mode === "edit" && isCardioExercise(selectedExercise)) ? (
+            {config.isHIIT || (mode === "edit" && isHIITExercise(selectedExercise)) ? (
+              <>
+                <View style={styles.hiitConfigSection}>
+                  <ThemedText type="small" style={styles.configLabel}>
+                    Interval Configuration
+                  </ThemedText>
+                  {config.hiitConfig ? (
+                    <View style={styles.hiitPreviewCard}>
+                      <View style={styles.hiitPreviewContent}>
+                        <Feather name="zap" size={20} color={Colors.dark.warning} />
+                        <View style={styles.hiitPreviewText}>
+                          <ThemedText type="body" style={{ fontWeight: "600" }}>
+                            {config.hiitConfig.rounds} x {config.hiitConfig.workSeconds}s work / {config.hiitConfig.restSeconds}s rest
+                          </ThemedText>
+                          <ThemedText type="small" style={{ color: Colors.dark.textSecondary }}>
+                            Total: {formatDuration((config.hiitConfig.workSeconds + config.hiitConfig.restSeconds) * config.hiitConfig.rounds)}
+                          </ThemedText>
+                        </View>
+                      </View>
+                      <Pressable
+                        onPress={() => {
+                          setPendingHIITExercise(selectedExercise);
+                          setShowHIITModal(true);
+                        }}
+                        style={styles.hiitEditButton}
+                      >
+                        <Feather name="edit-2" size={16} color={Colors.dark.primary} />
+                        <ThemedText type="small" style={{ color: Colors.dark.primary, marginLeft: 4 }}>
+                          Edit
+                        </ThemedText>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <Pressable
+                      onPress={() => {
+                        setPendingHIITExercise(selectedExercise);
+                        setShowHIITModal(true);
+                      }}
+                      style={styles.hiitConfigButton}
+                    >
+                      <Feather name="zap" size={18} color={Colors.dark.warning} />
+                      <ThemedText type="body" style={{ color: Colors.dark.text, marginLeft: Spacing.sm }}>
+                        Configure Intervals
+                      </ThemedText>
+                      <Feather name="chevron-right" size={18} color={Colors.dark.textSecondary} style={{ marginLeft: "auto" }} />
+                    </Pressable>
+                  )}
+                </View>
+              </>
+            ) : config.isCardio || (mode === "edit" && isCardioExercise(selectedExercise)) ? (
               <>
                 <View style={styles.configRow}>
                   <View style={styles.configField}>
@@ -617,6 +712,14 @@ export function ExerciseComposerModal({
           </View>
         </ScrollView>
       </ThemedView>
+
+      <HIITConfigModal
+        visible={showHIITModal}
+        exerciseName={pendingHIITExercise?.name || ""}
+        initialConfig={config.hiitConfig}
+        onSave={handleHIITConfigSave}
+        onClose={handleHIITModalClose}
+      />
     </Modal>
   );
 }
@@ -658,6 +761,43 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     borderBottomWidth: 1,
     borderBottomColor: Colors.dark.divider,
+  },
+  hiitConfigSection: {
+    marginBottom: Spacing.lg,
+  },
+  hiitPreviewCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.dark.warning + "40",
+  },
+  hiitPreviewContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+  },
+  hiitPreviewText: {
+    marginLeft: Spacing.sm,
+    flex: 1,
+  },
+  hiitEditButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  hiitConfigButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.dark.backgroundSecondary,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.dark.warning + "40",
   },
   selectedExerciseHeader: {
     marginBottom: Spacing.lg,
