@@ -45,6 +45,10 @@ export type ExerciseType = typeof exerciseTypes[number];
 export const cardioIntensities = ['easy', 'moderate', 'hard', 'intervals'] as const;
 export type CardioIntensity = typeof cardioIntensities[number];
 
+// Cardio subtypes for differentiating logging styles
+export const cardioSubtypes = ['steady_state', 'hiit'] as const;
+export type CardioSubtype = typeof cardioSubtypes[number];
+
 // Exercise library - static movement library
 export const exerciseLibrary = pgTable("exercise_library", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -57,6 +61,7 @@ export const exerciseLibrary = pgTable("exercise_library", {
   demoDefaultOwner: text("demo_default_owner").$type<"system" | "mentor" | "user">(),
   isUnilateral: boolean("is_unilateral").default(false),
   exerciseType: text("exercise_type").$type<ExerciseType>().default("strength"),
+  cardioSubtype: text("cardio_subtype").$type<CardioSubtype>(),
   defaultDurationSeconds: integer("default_duration_seconds"),
   tracksDistance: boolean("tracks_distance").default(false),
   metValue: numeric("met_value"),
@@ -242,6 +247,22 @@ export const routineExercises = pgTable("routine_exercises", {
   targetDistanceMeters: numeric("target_distance_meters"),
   targetCalories: integer("target_calories"),
   intensity: text("intensity").$type<CardioIntensity>(),
+  hiitConfig: jsonb("hiit_config").$type<{
+    mode?: 'intervals' | 'distance' | 'calories' | 'sets_reps' | 'emom' | 'amrap' | 'rounds';
+    workSeconds?: number;
+    restSeconds?: number;
+    rounds?: number;
+    sets?: number;
+    reps?: number;
+    targetDistance?: number;
+    targetCalories?: number;
+    emomReps?: number;
+    emomMinutes?: number;
+    amrapSeconds?: number;
+    roundMinutes?: number;
+    boxHeightInches?: number;
+    preset?: string;
+  }>(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

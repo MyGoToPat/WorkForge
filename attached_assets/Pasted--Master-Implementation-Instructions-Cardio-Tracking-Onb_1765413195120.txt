@@ -1,0 +1,1036 @@
+# Master Implementation Instructions: Cardio Tracking + Onboarding Updates
+
+> **IMPORTANT:** This is ONE consolidated document. Follow phases in order.
+
+---
+
+## Pre-Implementation Answers
+
+**Q: HealthKit - implement or skip?**
+A: Implement. But Apple Health onboarding screen ALREADY EXISTS in the app. Just ADD workout permissions to existing flow. Don't build separate HealthKit integration.
+
+**Q: Unit preferences for distance?**
+A: Use existing setting. `imperial` = miles, `metric` = km. No new setting needed.
+
+**Q: Calorie calculation?**
+A: Auto-calculate from MET × user weight × duration. Display calculated value but make it editable (user can override).
+
+---
+
+## Protection Strategy (DO NOT MODIFY)
+
+These features work. Do not change them:
+- 180 strength exercises (add new rows, don't modify)
+- Manual Routine Builder strength flow
+- Pat AI routine generation
+- Favorites system
+- Library filters (only ADD "Cardio" chip)
+- Templates (PPL, Upper/Lower, etc.)
+- Sessions & Set logging for strength
+
+---
+
+# PHASE 1: Database Schema Updates
+
+## 1.1 Add columns to exercises table
+
+```sql
+-- Add exercise_type column (existing exercises default to 'strength')
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS exercise_type VARCHAR(20) 
+  DEFAULT 'strength' CHECK (exercise_type IN ('strength', 'cardio', 'hybrid'));
+
+-- Add cardio-specific fields
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS default_duration_seconds INTEGER;
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS tracks_distance BOOLEAN DEFAULT false;
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS met_value DECIMAL(4,2);
+```
+
+## 1.2 Add columns to routine_exercises table
+
+```sql
+ALTER TABLE routine_exercises 
+  ADD COLUMN IF NOT EXISTS target_duration_seconds INTEGER,
+  ADD COLUMN IF NOT EXISTS target_distance_meters DECIMAL(10,2),
+  ADD COLUMN IF NOT EXISTS target_calories INTEGER,
+  ADD COLUMN IF NOT EXISTS intensity VARCHAR(20) CHECK (intensity IN ('easy', 'moderate', 'hard', 'intervals'));
+```
+
+## 1.3 Add columns to user_profiles table (for new onboarding)
+
+```sql
+ALTER TABLE user_profiles 
+  ADD COLUMN IF NOT EXISTS planned_start_date DATE,
+  ADD COLUMN IF NOT EXISTS training_conditions TEXT,
+  ADD COLUMN IF NOT EXISTS training_challenges TEXT[];
+```
+
+## 1.4 Create cardio_sessions table
+
+```sql
+CREATE TABLE IF NOT EXISTS cardio_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  exercise_id UUID REFERENCES exercises(id),
+  workout_id UUID REFERENCES workouts(id),
+  source VARCHAR(50) NOT NULL DEFAULT 'manual',
+  source_workout_id VARCHAR(255),
+  started_at TIMESTAMPTZ NOT NULL,
+  ended_at TIMESTAMPTZ NOT NULL,
+  duration_seconds INTEGER NOT NULL,
+  distance_meters DECIMAL(10,2),
+  calories_burned INTEGER,
+  avg_heart_rate INTEGER,
+  max_heart_rate INTEGER,
+  avg_pace_seconds_per_km INTEGER,
+  elevation_gain_meters DECIMAL(8,2),
+  intensity VARCHAR(20),
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_cardio_sessions_user_date 
+  ON cardio_sessions(user_id, started_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cardio_sessions_source 
+  ON cardio_sessions(user_id, source, source_workout_id) 
+  WHERE source_workout_id IS NOT NULL;
+```
+
+## 1.5 Create hiit_templates table
+
+```sql
+CREATE TABLE IF NOT EXISTS hiit_templates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  name VARCHAR(100) NOT NULL,
+  type VARCHAR(20) NOT NULL CHECK (type IN ('tabata', 'emom', 'amrap', 'custom')),
+  rounds INTEGER NOT NULL DEFAULT 8,
+  work_seconds INTEGER NOT NULL DEFAULT 20,
+  rest_seconds INTEGER NOT NULL DEFAULT 10,
+  exercises JSONB DEFAULT '[]',
+  is_system BOOLEAN DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+---
+
+# PHASE 2: Fix Apple Health Permissions
+
+**The Apple Health onboarding screen already exists.** Update it to request workout data.
+
+## 2.1 Update HealthKit permissions
+
+Find the existing HealthKit permission request and ADD these:
+
+```typescript
+const permissions = {
+  permissions: {
+    read: [
+      // EXISTING (keep these)
+      AppleHealthKit.Constants.Permissions.SleepAnalysis,
+      AppleHealthKit.Constants.Permissions.HeartRate,
+      AppleHealthKit.Constants.Permissions.RestingHeartRate,
+      AppleHealthKit.Constants.Permissions.HeartRateVariability,
+      
+      // ADD THESE NEW ONES
+      AppleHealthKit.Constants.Permissions.Workout,
+      AppleHealthKit.Constants.Permissions.ActiveEnergyBurned,
+      AppleHealthKit.Constants.Permissions.DistanceWalkingRunning,
+      AppleHealthKit.Constants.Permissions.DistanceCycling,
+      AppleHealthKit.Constants.Permissions.DistanceSwimming,
+    ],
+    write: [
+      AppleHealthKit.Constants.Permissions.Workout,
+    ],
+  },
+};
+```
+
+## 2.2 Update Apple Health onboarding UI
+
+Add "Workouts" to the features shown:
+
+```typescript
+const features = [
+  { icon: 'bed', label: 'Sleep' },
+  { icon: 'heart', label: 'Resting HR' },
+  { icon: 'waveform', label: 'HRV' },
+  { icon: 'figure.run', label: 'Workouts' }, // ADD THIS
+];
+```
+
+---
+
+# PHASE 3: Add 3 New Onboarding Screens
+
+## 3.1 Screen: "When are you planning to workout next?"
+
+**Position:** After experience level, before Apple Health
+**Type:** Single-select with dynamic dates
+**Save to:** `user_profiles.planned_start_date`
+
+```typescript
+// OnboardingNextWorkoutScreen.tsx
+import { format, addDays } from 'date-fns';
+
+const getDateOptions = () => {
+  const options = [];
+  const today = new Date();
+  
+  options.push({ id: 'today', label: 'Today', value: today.toISOString() });
+  options.push({ id: 'tomorrow', label: 'Tomorrow', value: addDays(today, 1).toISOString() });
+  
+  for (let i = 2; i <= 6; i++) {
+    const date = addDays(today, i);
+    options.push({
+      id: `day_${i}`,
+      label: format(date, 'EEE MMM d'), // "Sun Dec 7"
+      value: date.toISOString()
+    });
+  }
+  return options;
+};
+
+// UI: List of selectable date options
+// Default selection: Tomorrow
+// Required: Yes
+```
+
+## 3.2 Screen: "Any conditions that affect your training?"
+
+**Position:** After goals screen
+**Type:** Free-text input with suggestion chips + voice input
+**Save to:** `user_profiles.training_conditions`
+
+```typescript
+// OnboardingConditionsScreen.tsx
+const suggestionChips = [
+  'Shoulder pain',
+  "I'm pregnant",
+  'Travel often',
+  'Back pain',
+  'Knee issues',
+  'Limited time'
+];
+
+// UI Features:
+// - Large text input area (placeholder: "Type or tap suggestions below...")
+// - Suggestion chips below input (tapping appends to text)
+// - Microphone button for voice input
+// - Required: No (can skip)
+```
+
+## 3.3 Screen: "What are your biggest training challenges?"
+
+**Position:** After conditions screen
+**Type:** Multi-select checkboxes
+**Save to:** `user_profiles.training_challenges` (as TEXT[] array)
+
+```typescript
+// OnboardingChallengesScreen.tsx
+const challengeOptions = [
+  { id: 'plateau', label: "I've hit a plateau" },
+  { id: 'consistency', label: 'Not consistent or too busy' },
+  { id: 'recovery', label: 'Poor recovery or bad sleep' },
+  { id: 'motivation', label: 'Lack of motivation' },
+  { id: 'knowledge', label: 'Unsure what actually works' },
+  { id: 'injuries', label: 'Struggling with pain or injuries' },
+  { id: 'nutrition', label: 'Poor nutrition habits' }
+];
+
+// UI: Checkboxes, allow multiple selections
+// Required: No (can skip with nothing selected)
+```
+
+## 3.4 Updated Onboarding Flow Order
+
+```
+1. Welcome / Splash
+2. Name
+3. Age & Gender
+4. Height & Weight
+5. Fitness Goals
+6. Training Conditions (NEW)
+7. Training Challenges (NEW)
+8. Experience Level
+9. Equipment Available
+10. Workout Frequency
+11. Next Workout Date (NEW)
+12. Apple Health (UPDATED with Workouts permission)
+13. Notifications
+14. Complete → Generate first program
+```
+
+---
+
+# PHASE 4: Seed Cardio Exercises (Split by Type)
+
+## 4.1 Exercise Classification
+
+**STEADY STATE** (simple logging: duration, distance, calories, HR):
+- Treadmill Running, Treadmill Walking, Treadmill Incline Walk
+- Stationary Bike, Elliptical
+- Outdoor Running, Outdoor Cycling, Swimming, Hiking
+
+**HIIT** (needs routine-building with intervals/sets/reps):
+- Assault Bike, Rowing Machine, Ski Erg, Stair Climber
+- Battle Ropes, Box Jumps, Burpees, Jump Rope
+- Mountain Climbers, High Knees, Jumping Jacks
+
+## 4.2 Add Column for Cardio Subtype
+
+```sql
+ALTER TABLE exercises 
+  ADD COLUMN IF NOT EXISTS cardio_subtype VARCHAR(20) 
+  CHECK (cardio_subtype IN ('steady_state', 'hiit', NULL));
+```
+
+## 4.3 Add HIIT Config Column to Routine Exercises
+
+```sql
+ALTER TABLE routine_exercises
+  ADD COLUMN IF NOT EXISTS hiit_config JSONB;
+```
+
+## 4.4 Seed Exercises
+
+Add these exercises to the exercise library:
+
+```typescript
+const cardioExercises = [
+  // STEADY STATE - Machine (simple logging)
+  { name: 'Treadmill Running', equipment: 'machine', exerciseType: 'cardio', cardioSubtype: 'steady_state', primaryMuscle: 'cardio', tracksDistance: true, metValue: 9.8, defaultDurationSeconds: 1800 },
+  { name: 'Treadmill Walking', equipment: 'machine', exerciseType: 'cardio', cardioSubtype: 'steady_state', primaryMuscle: 'cardio', tracksDistance: true, metValue: 3.5, defaultDurationSeconds: 1800 },
+  { name: 'Treadmill Incline Walk', equipment: 'machine', exerciseType: 'cardio', cardioSubtype: 'steady_state', primaryMuscle: 'cardio', tracksDistance: true, metValue: 6.0, defaultDurationSeconds: 1800 },
+  { name: 'Stationary Bike', equipment: 'machine', exerciseType: 'cardio', cardioSubtype: 'steady_state', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.0, defaultDurationSeconds: 1800 },
+  { name: 'Elliptical', equipment: 'machine', exerciseType: 'cardio', cardioSubtype: 'steady_state', primaryMuscle: 'cardio', tracksDistance: false, metValue: 5.0, defaultDurationSeconds: 1800 },
+  
+  // HIIT - Machine (need interval config)
+  { name: 'Assault Bike', equipment: 'machine', exerciseType: 'cardio', cardioSubtype: 'hiit', primaryMuscle: 'cardio', tracksDistance: true, metValue: 10.5, defaultDurationSeconds: 600 },
+  { name: 'Rowing Machine', equipment: 'machine', exerciseType: 'cardio', cardioSubtype: 'hiit', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.0, defaultDurationSeconds: 1200 },
+  { name: 'Ski Erg', equipment: 'machine', exerciseType: 'cardio', cardioSubtype: 'hiit', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.5, defaultDurationSeconds: 900 },
+  { name: 'Stair Climber', equipment: 'machine', exerciseType: 'cardio', cardioSubtype: 'hiit', primaryMuscle: 'cardio', tracksDistance: false, metValue: 9.0, defaultDurationSeconds: 1200 },
+  
+  // HIIT - Bodyweight (need interval/sets config)
+  { name: 'Jump Rope', equipment: 'bodyweight', exerciseType: 'cardio', cardioSubtype: 'hiit', primaryMuscle: 'cardio', tracksDistance: false, metValue: 11.0, defaultDurationSeconds: 600 },
+  { name: 'Burpees', equipment: 'bodyweight', exerciseType: 'hybrid', cardioSubtype: 'hiit', primaryMuscle: 'cardio', tracksDistance: false, metValue: 8.0 },
+  { name: 'Box Jumps', equipment: 'bodyweight', exerciseType: 'hybrid', cardioSubtype: 'hiit', primaryMuscle: 'quadriceps', tracksDistance: false, metValue: 8.0 },
+  { name: 'Battle Ropes', equipment: 'other', exerciseType: 'cardio', cardioSubtype: 'hiit', primaryMuscle: 'cardio', tracksDistance: false, metValue: 10.3, defaultDurationSeconds: 300 },
+  { name: 'Mountain Climbers', equipment: 'bodyweight', exerciseType: 'cardio', cardioSubtype: 'hiit', primaryMuscle: 'cardio', tracksDistance: false, metValue: 8.0, defaultDurationSeconds: 60 },
+  { name: 'High Knees', equipment: 'bodyweight', exerciseType: 'cardio', cardioSubtype: 'hiit', primaryMuscle: 'cardio', tracksDistance: false, metValue: 7.0, defaultDurationSeconds: 60 },
+  { name: 'Jumping Jacks', equipment: 'bodyweight', exerciseType: 'cardio', cardioSubtype: 'hiit', primaryMuscle: 'cardio', tracksDistance: false, metValue: 7.0, defaultDurationSeconds: 60 },
+  
+  // STEADY STATE - Outdoor (simple logging)
+  { name: 'Outdoor Running', equipment: 'bodyweight', exerciseType: 'cardio', cardioSubtype: 'steady_state', primaryMuscle: 'cardio', tracksDistance: true, metValue: 9.8, defaultDurationSeconds: 1800 },
+  { name: 'Outdoor Cycling', equipment: 'other', exerciseType: 'cardio', cardioSubtype: 'steady_state', primaryMuscle: 'cardio', tracksDistance: true, metValue: 7.5, defaultDurationSeconds: 2700 },
+  { name: 'Swimming', equipment: 'other', exerciseType: 'cardio', cardioSubtype: 'steady_state', primaryMuscle: 'cardio', tracksDistance: true, metValue: 8.0, defaultDurationSeconds: 1800 },
+  { name: 'Hiking', equipment: 'bodyweight', exerciseType: 'cardio', cardioSubtype: 'steady_state', primaryMuscle: 'cardio', tracksDistance: true, metValue: 6.0, defaultDurationSeconds: 3600 },
+];
+```
+
+Also add "Cardio" to the muscle/body part filter chips in LibraryScreen.
+
+---
+
+# PHASE 5: HIIT Exercise Configuration System
+
+> **CRITICAL:** This phase adds NEW functionality. Do NOT modify existing strength exercise handling.
+
+## 5.1 Protection Strategy
+
+When adding HIIT config to routine builder:
+- Check `cardioSubtype` field first
+- If `cardioSubtype === 'steady_state'` → Show simple duration/distance inputs
+- If `cardioSubtype === 'hiit'` → Show HIIT config modal
+- If `cardioSubtype === null` (strength exercises) → Use EXISTING sets/reps UI (NO CHANGES)
+
+## 5.2 HIIT Config Modal Component
+
+Create: `client/components/HIITConfigModal.tsx`
+
+```typescript
+interface HIITConfig {
+  mode: 'intervals' | 'distance' | 'calories' | 'sets_reps' | 'emom' | 'amrap' | 'rounds';
+  workSeconds?: number;
+  restSeconds?: number;
+  rounds?: number;
+  sets?: number;
+  reps?: number;
+  targetDistance?: number;
+  targetCalories?: number;
+  emomReps?: number;
+  emomMinutes?: number;
+  amrapSeconds?: number;
+  roundMinutes?: number;
+  boxHeightInches?: number;  // For box jumps
+  preset?: string;
+}
+
+// Determine config type based on exercise
+function getConfigTypeForExercise(exerciseName: string): string {
+  const configMap: Record<string, string> = {
+    'Assault Bike': 'assault_bike',
+    'Rowing Machine': 'rowing',
+    'Ski Erg': 'rowing',
+    'Stair Climber': 'stair_climber',
+    'Battle Ropes': 'battle_ropes',
+    'Box Jumps': 'box_jumps',
+    'Burpees': 'burpees',
+    'Jump Rope': 'jump_rope',
+    'Mountain Climbers': 'timed_bodyweight',
+    'High Knees': 'timed_bodyweight',
+    'Jumping Jacks': 'timed_bodyweight',
+  };
+  return configMap[exerciseName] || 'intervals';
+}
+```
+
+## 5.3 Exercise-Specific Configurations
+
+### Assault Bike
+```typescript
+const assaultBikeModes = ['intervals', 'calories', 'distance'];
+const assaultBikePresets = {
+  tabata: { workSeconds: 20, restSeconds: 10, rounds: 8 },
+  '30_30': { workSeconds: 30, restSeconds: 30, rounds: 10 },
+  sprint: { workSeconds: 10, restSeconds: 50, rounds: 15 },
+  '15_45': { workSeconds: 15, restSeconds: 45, rounds: 10 },
+};
+// UI: Mode tabs, Work slider (10-60s), Rest slider (10-180s), Rounds (4-15)
+// OR: Calorie target input, OR: Distance target input
+```
+
+### Rowing Machine / Ski Erg
+```typescript
+const rowingModes = ['distance', 'intervals', 'calories'];
+const rowingPresets = {
+  '500m_repeats': { targetDistance: 500, restSeconds: 60, rounds: 6 },
+  tabata: { workSeconds: 20, restSeconds: 10, rounds: 8 },
+  '4x4': { workSeconds: 240, restSeconds: 120, rounds: 4 },
+};
+// UI: Distance per rep (250/500/1000m), Rest between, Rounds
+// OR: Work time, Rest time, Rounds
+```
+
+### Battle Ropes
+```typescript
+const battleRopesPresets = {
+  tabata: { workSeconds: 20, restSeconds: 10, rounds: 8 },
+  '30_30': { workSeconds: 30, restSeconds: 30, rounds: 10 },
+  '30_15': { workSeconds: 30, restSeconds: 15, rounds: 5 },
+};
+// UI: Work slider (10-60s), Rest slider (10-60s), Rounds (3-12)
+```
+
+### Box Jumps
+```typescript
+const boxJumpModes = ['sets_reps', 'emom', 'amrap'];
+const boxJumpPresets = {
+  strength: { sets: 4, reps: 6, restSeconds: 120 },
+  emom: { emomReps: 8, emomMinutes: 10 },
+  conditioning: { sets: 3, reps: 12, restSeconds: 60 },
+};
+// UI: Mode tabs, Box height selector (12/16/20/24/30 inches)
+// Sets × Reps: Sets, Reps, Rest
+// EMOM: Reps per minute, Total minutes
+// AMRAP: Total seconds
+```
+
+### Burpees
+```typescript
+const burpeeModes = ['intervals', 'sets_reps', 'emom', 'amrap'];
+const burpeePresets = {
+  tabata: { workSeconds: 20, restSeconds: 10, rounds: 8 },
+  '30_30': { workSeconds: 30, restSeconds: 30, rounds: 5 },
+  emom_10: { emomReps: 10, emomMinutes: 10 },
+};
+const burpeeVariations = ['standard', 'no_pushup', 'no_jump', 'box_jump'];
+// UI: Mode tabs, Variation dropdown
+```
+
+### Jump Rope
+```typescript
+const jumpRopeModes = ['rounds', 'intervals', 'continuous'];
+const jumpRopePresets = {
+  boxing: { roundMinutes: 3, restSeconds: 60, rounds: 5 },
+  tabata: { workSeconds: 20, restSeconds: 10, rounds: 8 },
+  '30_30': { workSeconds: 30, restSeconds: 30, rounds: 10 },
+};
+const jumpRopeStyles = ['singles', 'double_unders', 'high_knees'];
+// UI: Mode tabs, Style selector
+// Rounds mode: Round length (1/2/3 min), Rest, Number of rounds
+```
+
+### Mountain Climbers / High Knees / Jumping Jacks
+```typescript
+const timedBodyweightPresets = {
+  tabata: { workSeconds: 20, restSeconds: 10, rounds: 8 },
+  '30_30': { workSeconds: 30, restSeconds: 30, rounds: 6 },
+  '45_15': { workSeconds: 45, restSeconds: 15, rounds: 4 },
+};
+// UI: Work slider, Rest slider, Rounds
+```
+
+## 5.4 HIIT Config Modal UI
+
+```typescript
+// HIITConfigModal.tsx
+function HIITConfigModal({ exercise, onSave, onClose }) {
+  const configType = getConfigTypeForExercise(exercise.name);
+  const [mode, setMode] = useState('intervals');
+  const [config, setConfig] = useState<HIITConfig>({});
+  
+  const presets = getPresetsForConfigType(configType);
+  
+  return (
+    <Modal visible onClose={onClose}>
+      <Text style={styles.title}>Configure: {exercise.name}</Text>
+      
+      {/* Preset buttons */}
+      <View style={styles.presetRow}>
+        {Object.keys(presets).map(presetName => (
+          <TouchableOpacity
+            key={presetName}
+            style={[styles.presetButton, config.preset === presetName && styles.presetSelected]}
+            onPress={() => {
+              setConfig({ ...presets[presetName], preset: presetName });
+            }}
+          >
+            <Text>{formatPresetName(presetName)}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      
+      {/* Mode selector (if multiple modes) */}
+      {configType === 'box_jumps' || configType === 'burpees' ? (
+        <SegmentedControl
+          values={getModesForConfigType(configType)}
+          selectedIndex={getModeIndex(mode)}
+          onChange={(index) => setMode(getModeByIndex(index))}
+        />
+      ) : null}
+      
+      {/* Dynamic inputs based on mode */}
+      {mode === 'intervals' && (
+        <View>
+          <Text>Work Time</Text>
+          <Slider min={10} max={60} step={5} value={config.workSeconds || 20} 
+            onValueChange={v => setConfig({...config, workSeconds: v})} />
+          <Text>{config.workSeconds || 20} seconds</Text>
+          
+          <Text>Rest Time</Text>
+          <Slider min={10} max={180} step={5} value={config.restSeconds || 10}
+            onValueChange={v => setConfig({...config, restSeconds: v})} />
+          <Text>{config.restSeconds || 10} seconds</Text>
+          
+          <Text>Rounds</Text>
+          <Slider min={3} max={15} step={1} value={config.rounds || 8}
+            onValueChange={v => setConfig({...config, rounds: v})} />
+          <Text>{config.rounds || 8} rounds</Text>
+        </View>
+      )}
+      
+      {mode === 'sets_reps' && (
+        <View>
+          <NumberInput label="Sets" value={config.sets} onChange={v => setConfig({...config, sets: v})} />
+          <NumberInput label="Reps" value={config.reps} onChange={v => setConfig({...config, reps: v})} />
+          <NumberInput label="Rest (sec)" value={config.restSeconds} onChange={v => setConfig({...config, restSeconds: v})} />
+        </View>
+      )}
+      
+      {mode === 'emom' && (
+        <View>
+          <NumberInput label="Reps per minute" value={config.emomReps} onChange={v => setConfig({...config, emomReps: v})} />
+          <NumberInput label="Total minutes" value={config.emomMinutes} onChange={v => setConfig({...config, emomMinutes: v})} />
+        </View>
+      )}
+      
+      {/* Box height selector for box jumps */}
+      {configType === 'box_jumps' && (
+        <View>
+          <Text>Box Height</Text>
+          <SegmentedControl
+            values={['12"', '16"', '20"', '24"', '30"']}
+            selectedIndex={getBoxHeightIndex(config.boxHeightInches)}
+            onChange={(i) => setConfig({...config, boxHeightInches: [12,16,20,24,30][i]})}
+          />
+        </View>
+      )}
+      
+      {/* Workout preview */}
+      <View style={styles.preview}>
+        <Text style={styles.previewTitle}>Workout Preview</Text>
+        <Text>{formatWorkoutPreview(config, exercise.name)}</Text>
+        <Text>Est. time: {calculateEstimatedTime(config)} min</Text>
+      </View>
+      
+      <TouchableOpacity style={styles.saveButton} onPress={() => onSave(config)}>
+        <Text>Save Configuration</Text>
+      </TouchableOpacity>
+    </Modal>
+  );
+}
+```
+
+## 5.5 Update Routine Builder
+
+In `ManualRoutineBuilderScreen.tsx`, when adding exercise:
+
+```typescript
+// When user taps "Add Exercise" and selects an exercise:
+const handleAddExercise = (exercise: Exercise) => {
+  if (exercise.cardioSubtype === 'hiit') {
+    // Show HIIT config modal
+    setSelectedExercise(exercise);
+    setShowHIITConfigModal(true);
+  } else if (exercise.cardioSubtype === 'steady_state') {
+    // Show simple duration/distance config
+    setSelectedExercise(exercise);
+    setShowSteadyStateConfigModal(true);
+  } else {
+    // EXISTING BEHAVIOR - strength exercise
+    // Show sets/reps config (DO NOT CHANGE THIS PATH)
+    addExerciseToRoutine(exercise, { sets: 3, reps: 10 });
+  }
+};
+
+// When HIIT config is saved:
+const handleHIITConfigSave = (config: HIITConfig) => {
+  addExerciseToRoutine(selectedExercise, { hiit_config: config });
+  setShowHIITConfigModal(false);
+};
+```
+
+## 5.6 Seed HIIT Presets Table (Optional)
+
+```sql
+CREATE TABLE IF NOT EXISTS hiit_presets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(50) NOT NULL,
+  exercise_type VARCHAR(50), -- NULL = works for any exercise
+  config JSONB NOT NULL,
+  is_system BOOLEAN DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+INSERT INTO hiit_presets (name, exercise_type, config) VALUES
+  ('Tabata', NULL, '{"mode":"intervals","workSeconds":20,"restSeconds":10,"rounds":8}'),
+  ('30/30', NULL, '{"mode":"intervals","workSeconds":30,"restSeconds":30,"rounds":10}'),
+  ('Sprint (10/50)', 'assault_bike', '{"mode":"intervals","workSeconds":10,"restSeconds":50,"rounds":15}'),
+  ('Power (15/45)', 'assault_bike', '{"mode":"intervals","workSeconds":15,"restSeconds":45,"rounds":10}'),
+  ('500m Repeats', 'rowing', '{"mode":"distance","targetDistance":500,"restSeconds":60,"rounds":6}'),
+  ('4×4 Norwegian', 'rowing', '{"mode":"intervals","workSeconds":240,"restSeconds":120,"rounds":4}'),
+  ('Boxing 3min', 'jump_rope', '{"mode":"rounds","roundMinutes":3,"restSeconds":60,"rounds":5}'),
+  ('Strength', 'box_jumps', '{"mode":"sets_reps","sets":4,"reps":6,"restSeconds":120}'),
+  ('EMOM 10', 'box_jumps', '{"mode":"emom","emomReps":8,"emomMinutes":10}');
+```
+
+---
+
+# PHASE 6: Manual Cardio Logging Screen
+
+Create new screen: `CardioLogScreen.tsx`
+
+## 6.1 Steady State Logging (Simple)
+- Exercise picker (filtered to cardio exercises only)
+- Duration input (minutes:seconds)
+- Distance input (optional, show km or miles based on user unit setting)
+- Calories (auto-calculated, but editable)
+- Intensity selector (Easy / Moderate / Hard)
+- Heart rate fields (optional: avg HR, max HR)
+- Notes field
+
+## Calorie Auto-Calculation:
+```typescript
+const calculateCalories = (metValue: number, userWeightKg: number, durationMinutes: number) => {
+  const hours = durationMinutes / 60;
+  return Math.round(metValue * userWeightKg * hours);
+};
+```
+
+## Navigation:
+- Add to RootStackNavigator
+- Add "Log Cardio" button on Dashboard
+
+---
+
+# PHASE 7: Routine Builder Cardio Support
+
+When adding an exercise to a routine, check its `exerciseType`:
+
+**If exerciseType === 'cardio' or 'hybrid':**
+- Show: Duration input (minutes), Distance input (optional), Intensity selector
+- Hide: Sets, Reps, Weight inputs
+
+**If exerciseType === 'strength':**
+- Show: Sets, Reps, Weight inputs (existing behavior - DO NOT CHANGE)
+
+```typescript
+// In routine builder, when configuring an exercise:
+{exercise.exerciseType === 'cardio' || exercise.exerciseType === 'hybrid' ? (
+  <View>
+    <Text>Target Duration</Text>
+    <TextInput 
+      placeholder="30" 
+      keyboardType="numeric"
+      onChangeText={(v) => setTargetDurationSeconds(parseInt(v) * 60)}
+    />
+    <Text>min</Text>
+    
+    {exercise.tracksDistance && (
+      <>
+        <Text>Target Distance (optional)</Text>
+        <TextInput placeholder="5.0" keyboardType="decimal-pad" />
+        <Text>{userUnits === 'imperial' ? 'mi' : 'km'}</Text>
+      </>
+    )}
+  </View>
+) : (
+  // Existing strength UI (sets/reps/weight) - NO CHANGES
+  <ExistingStrengthConfig />
+)}
+```
+
+---
+
+# PHASE 8: HIIT Timer (Enhanced)
+
+Create new screen: `HIITTimerScreen.tsx`
+
+## 8.1 Timer Modes (Based on HIIT Config)
+
+When user starts a HIIT exercise from routine, launch appropriate timer based on `hiit_config.mode`:
+
+```typescript
+function startHIITExercise(exercise: Exercise, config: HIITConfig) {
+  switch (config.mode) {
+    case 'intervals':
+      navigation.navigate('IntervalTimer', {
+        workSeconds: config.workSeconds,
+        restSeconds: config.restSeconds,
+        rounds: config.rounds,
+        exerciseName: exercise.name
+      });
+      break;
+    case 'emom':
+      navigation.navigate('EMOMTimer', {
+        repsPerMinute: config.emomReps,
+        totalMinutes: config.emomMinutes,
+        exerciseName: exercise.name
+      });
+      break;
+    case 'amrap':
+      navigation.navigate('AMRAPTimer', {
+        totalSeconds: config.amrapSeconds,
+        exerciseName: exercise.name
+      });
+      break;
+    case 'sets_reps':
+      navigation.navigate('SetsRepsTimer', {
+        sets: config.sets,
+        restSeconds: config.restSeconds,
+        exerciseName: exercise.name
+      });
+      break;
+    case 'distance':
+      navigation.navigate('DistanceTimer', {
+        targetDistance: config.targetDistance,
+        restSeconds: config.restSeconds,
+        rounds: config.rounds,
+        exerciseName: exercise.name
+      });
+      break;
+    case 'rounds':
+      navigation.navigate('RoundsTimer', {
+        roundMinutes: config.roundMinutes,
+        restSeconds: config.restSeconds,
+        totalRounds: config.rounds,
+        exerciseName: exercise.name
+      });
+      break;
+  }
+}
+```
+
+## 8.2 Interval Timer Component
+
+```typescript
+// IntervalTimerScreen.tsx
+function IntervalTimerScreen({ route }) {
+  const { workSeconds, restSeconds, rounds, exerciseName } = route.params;
+  const [currentRound, setCurrentRound] = useState(1);
+  const [isWork, setIsWork] = useState(true);
+  const [timeLeft, setTimeLeft] = useState(workSeconds);
+  const [isRunning, setIsRunning] = useState(false);
+  const [totalElapsed, setTotalElapsed] = useState(0);
+
+  useEffect(() => {
+    if (isRunning && timeLeft > 0) {
+      const timer = setInterval(() => {
+        setTimeLeft(t => t - 1);
+        setTotalElapsed(t => t + 1);
+      }, 1000);
+      return () => clearInterval(timer);
+    } else if (timeLeft === 0) {
+      // Phase complete - beep + vibrate
+      playBeep();
+      Vibration.vibrate(500);
+      
+      if (isWork) {
+        setIsWork(false);
+        setTimeLeft(restSeconds);
+      } else if (currentRound < rounds) {
+        setCurrentRound(r => r + 1);
+        setIsWork(true);
+        setTimeLeft(workSeconds);
+      } else {
+        // Workout complete
+        setIsRunning(false);
+        onComplete(totalElapsed);
+      }
+    }
+  }, [isRunning, timeLeft]);
+
+  return (
+    <View style={[styles.container, isWork ? styles.workBg : styles.restBg]}>
+      <Text style={styles.phase}>{isWork ? 'WORK' : 'REST'}</Text>
+      <Text style={styles.timer}>{formatTime(timeLeft)}</Text>
+      <Text style={styles.round}>Round {currentRound} / {rounds}</Text>
+      <Text style={styles.exercise}>{exerciseName}</Text>
+      
+      <View style={styles.controls}>
+        <TouchableOpacity onPress={() => setIsRunning(!isRunning)}>
+          <Text>{isRunning ? 'PAUSE' : 'START'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={resetTimer}>
+          <Text>RESET</Text>
+        </TouchableOpacity>
+      </View>
+      
+      <Text style={styles.total}>Total: {formatTime(totalElapsed)}</Text>
+    </View>
+  );
+}
+```
+
+## 8.3 EMOM Timer Component
+
+```typescript
+// EMOMTimerScreen.tsx - Every Minute On the Minute
+function EMOMTimerScreen({ route }) {
+  const { repsPerMinute, totalMinutes, exerciseName } = route.params;
+  const [currentMinute, setCurrentMinute] = useState(1);
+  const [secondsInMinute, setSecondsInMinute] = useState(60);
+  const [isRunning, setIsRunning] = useState(false);
+
+  // Timer counts down each minute
+  // When minute ends, beep and show "GO! X reps"
+  // User completes reps, rests remaining time in minute
+  
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>EMOM</Text>
+      <Text style={styles.reps}>{repsPerMinute} {exerciseName}</Text>
+      <Text style={styles.timer}>{formatTime(secondsInMinute)}</Text>
+      <Text style={styles.minute}>Minute {currentMinute} / {totalMinutes}</Text>
+      {/* Controls */}
+    </View>
+  );
+}
+```
+
+## 8.4 AMRAP Timer Component
+
+```typescript
+// AMRAPTimerScreen.tsx - As Many Reps/Rounds As Possible
+function AMRAPTimerScreen({ route }) {
+  const { totalSeconds, exerciseName } = route.params;
+  const [timeLeft, setTimeLeft] = useState(totalSeconds);
+  const [roundsCompleted, setRoundsCompleted] = useState(0);
+
+  // Countdown timer
+  // User taps "Round Complete" button to increment count
+  
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>AMRAP</Text>
+      <Text style={styles.timer}>{formatTime(timeLeft)}</Text>
+      <Text style={styles.rounds}>Rounds: {roundsCompleted}</Text>
+      <TouchableOpacity onPress={() => setRoundsCompleted(r => r + 1)}>
+        <Text>Round Complete</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+```
+
+## 8.5 Preset Templates (seed to hiit_templates)
+- Large countdown display
+- Work/Rest phase indicator (green = work, red = rest)
+- Round counter (e.g., "Round 3/8")
+- Audio beep on phase change
+- Haptic feedback on phase change
+- Pause/Resume button
+- Reset button
+
+## Preset Templates (seed to hiit_templates with is_system=true):
+```typescript
+const systemTemplates = [
+  { name: 'Tabata', type: 'tabata', rounds: 8, workSeconds: 20, restSeconds: 10 },
+  { name: '30/30 Intervals', type: 'custom', rounds: 10, workSeconds: 30, restSeconds: 30 },
+  { name: 'EMOM 10', type: 'emom', rounds: 10, workSeconds: 60, restSeconds: 0 },
+  { name: '40/20 Fat Burner', type: 'custom', rounds: 8, workSeconds: 40, restSeconds: 20 },
+];
+```
+
+## Navigation:
+- Add to RootStackNavigator
+- Accessible from new "HIIT Timer" button
+
+---
+
+# PHASE 9: Dashboard & History Integration
+
+## 8.1 Dashboard Updates
+Add a cardio stats card showing:
+- Weekly cardio minutes
+- Weekly cardio distance
+- Weekly calories burned from cardio
+
+## 8.2 History Screen Updates
+Combine strength sessions AND cardio sessions in one chronological feed:
+
+```typescript
+const allActivities = [
+  ...strengthSessions.map(s => ({ ...s, activityType: 'strength' })),
+  ...cardioSessions.map(c => ({ ...c, activityType: 'cardio' })),
+].sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt));
+```
+
+## 8.3 Cardio Session Card Component
+Display: Exercise name, duration, distance (if tracked), calories, intensity badge, source badge (if imported from HealthKit)
+
+---
+
+# PHASE 10: HealthKit Auto-Import
+
+## 9.1 Create HealthKit Service
+
+```typescript
+// services/healthkit.ts
+export async function fetchRecentWorkouts(days: number = 7): Promise<CardioSession[]> {
+  if (Platform.OS !== 'ios') return [];
+  
+  // Fetch workouts from Apple Health
+  // Map HKWorkoutActivityType to exercise names:
+  // - 37 = Running
+  // - 13 = Cycling  
+  // - 52 = Walking
+  // - 46 = Swimming
+  // - 20 = Elliptical
+  // - 35 = Rowing
+  
+  // Return array of CardioSession objects with source='healthkit'
+}
+```
+
+## 9.2 Sync on App Open
+When app opens (or when user visits history), call sync:
+
+```typescript
+const syncHealthKitWorkouts = async () => {
+  const workouts = await fetchRecentWorkouts(7);
+  // POST to /api/cardio-sessions/sync
+  // Server will deduplicate via source_workout_id
+};
+```
+
+## 9.3 Deduplication
+The database unique index prevents duplicate imports:
+```sql
+CREATE UNIQUE INDEX idx_cardio_sessions_source 
+  ON cardio_sessions(user_id, source, source_workout_id) 
+  WHERE source_workout_id IS NOT NULL;
+```
+
+---
+
+# API Endpoints to Add
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/cardio-sessions` | GET | List user's cardio history |
+| `/api/cardio-sessions` | POST | Log new cardio session |
+| `/api/cardio-sessions/:id` | DELETE | Delete cardio session |
+| `/api/cardio-sessions/sync` | POST | Bulk import from HealthKit |
+| `/api/hiit-templates` | GET | Get system + user templates |
+| `/api/hiit-templates` | POST | Create custom template |
+
+---
+
+# Styling Reference
+
+Match existing app style:
+- Background: Dark (`#0f172a` or `bg-gray-900`)
+- Selected state: Purple border + fill (`border-purple-500`, `bg-purple-600/20`)
+- Unselected: Gray border (`border-gray-700`)
+- Text: White headings, gray-400 subtitles
+- Buttons: Purple outline (`border-purple-500`)
+- Progress bar: Purple gradient
+
+---
+
+# Verification Checklist
+
+## Database
+- [ ] exercises table has exercise_type, cardio_subtype, default_duration_seconds, tracks_distance, met_value columns
+- [ ] routine_exercises has duration/distance/calories/intensity AND hiit_config columns
+- [ ] user_profiles has planned_start_date, training_conditions, training_challenges columns
+- [ ] cardio_sessions table exists
+- [ ] hiit_templates table exists with 4 system templates seeded
+- [ ] hiit_presets table exists with preset configurations seeded
+- [ ] 20 cardio exercises seeded with correct cardio_subtype
+
+## Onboarding
+- [ ] "Training Conditions" screen works (free text + chips)
+- [ ] "Training Challenges" screen works (multi-select)
+- [ ] "Next Workout Date" screen works (dynamic dates)
+- [ ] Apple Health screen requests Workout permission
+- [ ] All 3 new fields save to user_profiles
+
+## HIIT Configuration (NEW)
+- [ ] HIITConfigModal opens when adding HIIT exercise to routine
+- [ ] Preset buttons work (Tabata, 30/30, etc.)
+- [ ] Mode switching works (intervals/sets_reps/emom/amrap)
+- [ ] Config saves to routine_exercises.hiit_config as JSONB
+- [ ] Steady state exercises show simple duration input (NOT HIIT modal)
+- [ ] Strength exercises still show sets/reps (NO REGRESSION)
+
+## Timers
+- [ ] Interval timer works with work/rest/rounds
+- [ ] EMOM timer works with reps per minute
+- [ ] AMRAP timer works with countdown + round counter
+- [ ] Audio beeps on phase change
+- [ ] Haptic feedback on phase change
+
+## Cardio Features
+- [ ] "Cardio" filter appears in Library
+- [ ] Cardio exercises show duration (not sets/reps)
+- [ ] CardioLogScreen creates sessions
+- [ ] Routine builder shows duration input for steady state cardio
+- [ ] Routine builder shows HIIT config for HIIT exercises
+- [ ] Routine builder still shows sets/reps for strength exercises (NO REGRESSION)
+- [ ] Dashboard shows cardio stats
+- [ ] History shows cardio + strength combined
+
+## HealthKit
+- [ ] Auto-imports workouts from Apple Health
+- [ ] Deduplication works (no duplicate imports)
+- [ ] Source badge shows on imported sessions
+
+## Pat AI
+- [ ] Pat can reference training_conditions when generating routines
+- [ ] Pat can reference training_challenges when giving advice
+- [ ] Pat schedules first workout on planned_start_date
