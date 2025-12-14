@@ -77,6 +77,7 @@ export interface IStorage {
   // Readiness
   getReadinessScore(userId: string, date: string): Promise<ReadinessScore | undefined>;
   getLatestReadinessScore(userId: string): Promise<ReadinessScore | undefined>;
+  getReadinessHistory(userId: string, days: number): Promise<ReadinessScore[]>;
   createReadinessScore(score: InsertReadinessScore): Promise<ReadinessScore>;
 
   // Gamification
@@ -240,6 +241,19 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(userReadinessScores.date))
       .limit(1);
     return score || undefined;
+  }
+
+  async getReadinessHistory(userId: string, days: number): Promise<ReadinessScore[]> {
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - days);
+    const cutoffStr = cutoffDate.toISOString().split('T')[0];
+    
+    return db.select().from(userReadinessScores)
+      .where(and(
+        eq(userReadinessScores.userId, userId),
+        gte(userReadinessScores.date, cutoffStr)
+      ))
+      .orderBy(userReadinessScores.date);
   }
 
   async createReadinessScore(score: InsertReadinessScore): Promise<ReadinessScore> {

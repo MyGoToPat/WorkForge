@@ -241,6 +241,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/readiness/:userId/history", async (req, res) => {
+    try {
+      const days = parseInt(req.query.days as string) || 14;
+      const history = await storage.getReadinessHistory(req.params.userId, days);
+      res.json(history);
+    } catch (error) {
+      console.error("Failed to get readiness history:", error);
+      res.status(500).json({ error: "Failed to get readiness history" });
+    }
+  });
+
   app.post("/api/readiness", async (req, res) => {
     try {
       const parsed = insertReadinessScoreSchema.safeParse(req.body);
