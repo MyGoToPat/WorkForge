@@ -75,6 +75,14 @@ interface CombinedSession {
   iconColor: string;
 }
 
+interface ReadinessScore {
+  id: string;
+  userId: string;
+  date: string;
+  score: number;
+  colorState: string;
+}
+
 export default function AnalyticsScreen() {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
@@ -102,6 +110,19 @@ export default function AnalyticsScreen() {
       if (!user?.id) return [];
       const baseUrl = getApiUrl();
       const url = new URL(`/api/cardio-sessions?userId=${user.id}`, baseUrl);
+      const response = await fetch(url.toString(), { credentials: "include" });
+      if (!response.ok) return [];
+      return response.json();
+    },
+    enabled: !!user?.id,
+  });
+
+  const { data: readinessHistoryData } = useQuery<ReadinessScore[]>({
+    queryKey: ["/api/readiness", user?.id, "history"],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const baseUrl = getApiUrl();
+      const url = new URL(`/api/readiness/${user.id}/history?days=14`, baseUrl);
       const response = await fetch(url.toString(), { credentials: "include" });
       if (!response.ok) return [];
       return response.json();
@@ -152,6 +173,56 @@ export default function AnalyticsScreen() {
   }, [volumeByDay]);
 
   const maxVolume = Math.max(...volumeByDay.map((d) => d.value), 1);
+
+  const readinessHistory = readinessHistoryData ?? [];
+
+  const readinessChartData = useMemo(() => {
+    const now = new Date();
+    const chartData: { day: string; score: number | null; colorState: string; date: Date }[] = [];
+
+    for (let i = 13; i >= 0; i--) {
+      const date = new Date(now);
+      date.setDate(date.getDate() - i);
+      const dateStr = date.toISOString().split('T')[0];
+      const dayLabel = i === 0 ? "Today" : i === 1 ? "Yest" : date.toLocaleDateString("en-US", { weekday: "short" }).slice(0, 2);
+      
+      const readinessEntry = readinessHistory.find((r) => r.date === dateStr);
+      chartData.push({
+        day: dayLabel,
+        score: readinessEntry?.score ?? null,
+        colorState: readinessEntry?.colorState ?? "none",
+        date,
+      });
+    }
+
+    return chartData;
+  }, [readinessHistory]);
+
+  const readinessStats = useMemo(() => {
+    const scores = readinessHistory.map((r) => r.score);
+    if (scores.length === 0) return { average: 0, trend: "neutral" as const, hasData: false };
+    
+    const average = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    
+    let trend: "up" | "down" | "neutral" = "neutral";
+    if (scores.length >= 3) {
+      const recentAvg = scores.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, scores.length);
+      const olderAvg = scores.slice(0, -3).reduce((a, b) => a + b, 0) / Math.max(1, scores.length - 3);
+      if (recentAvg > olderAvg + 5) trend = "up";
+      else if (recentAvg < olderAvg - 5) trend = "down";
+    }
+    
+    return { average, trend, hasData: true };
+  }, [readinessHistory]);
+
+  const getReadinessColor = (colorState: string) => {
+    switch (colorState) {
+      case "green": return Colors.dark.success;
+      case "yellow": return Colors.dark.warning;
+      case "red": return Colors.dark.danger;
+      default: return Colors.dark.backgroundSecondary;
+    }
+  };
 
   const personalRecords = useMemo(() => {
     const prs = prsData as any[];
@@ -322,6 +393,84 @@ export default function AnalyticsScreen() {
                 </View>
               ))}
             </View>
+          </Card>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(250)}>
+          <Card style={styles.chartCard} elevation={1}>
+            <View style={styles.chartHeader}>
+              <View style={styles.readinessHeaderLeft}>
+                <ThemedText type="h4">Readiness Trend</ThemedText>
+                <ThemedText type="small" style={{ color: Colors.dark.textSecondary, marginTop: 2 }}>
+                  Last 14 days
+                </ThemedText>
+              </View>
+              {readinessStats.hasData ? (
+                <View style={styles.readinessAverage}>
+                  <View style={styles.readinessTrendRow}>
+                    <ThemedText type="h3" style={{ color: getReadinessColor(readinessStats.average >= 70 ? "green" : readinessStats.average >= 40 ? "yellow" : "red") }}>
+                      {readinessStats.average}
+                    </ThemedText>
+                    {readinessStats.trend !== "neutral" ? (
+                      <Feather 
+                        name={readinessStats.trend === "up" ? "trending-up" : "trending-down"} 
+                        size={18} 
+                        color={readinessStats.trend === "up" ? Colors.dark.success : Colors.dark.danger}
+                        style={{ marginLeft: Spacing.xs }}
+                      />
+                    ) : null}
+                  </View>
+                  <ThemedText type="small" style={{ color: Colors.dark.textSecondary }}>
+                    avg score
+                  </ThemedText>
+                </View>
+              ) : null}
+            </View>
+            {readinessStats.hasData ? (
+              <View style={styles.readinessChartContainer}>
+                <View style={styles.readinessLineChart}>
+                  {readinessChartData.map((item, index) => {
+                    const prevItem = index > 0 ? readinessChartData[index - 1] : null;
+                    const showLine = prevItem?.score !== null && item.score !== null;
+                    return (
+                      <View key={item.date.toISOString()} style={styles.readinessPoint}>
+                        {item.score !== null ? (
+                          <View style={styles.readinessPointColumn}>
+                            <View 
+                              style={[
+                                styles.readinessDot,
+                                { 
+                                  backgroundColor: getReadinessColor(item.colorState),
+                                  bottom: `${(item.score / 100) * 80}%`
+                                }
+                              ]} 
+                            />
+                          </View>
+                        ) : (
+                          <View style={styles.readinessPointColumn}>
+                            <View style={[styles.readinessDot, styles.readinessDotEmpty]} />
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+                <View style={styles.readinessLabels}>
+                  {readinessChartData.filter((_, i) => i % 2 === 0 || i === readinessChartData.length - 1).map((item) => (
+                    <ThemedText key={item.date.toISOString()} type="small" style={styles.readinessLabel}>
+                      {item.day}
+                    </ThemedText>
+                  ))}
+                </View>
+              </View>
+            ) : (
+              <View style={styles.emptyReadiness}>
+                <Feather name="activity" size={32} color={Colors.dark.textSecondary} />
+                <ThemedText type="body" style={styles.emptyText}>
+                  Complete daily readiness check-ins to see your trend
+                </ThemedText>
+              </View>
+            )}
           </Card>
         </Animated.View>
 
@@ -556,11 +705,65 @@ const styles = StyleSheet.create({
   chartHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
     marginBottom: Spacing.lg,
   },
   totalVolume: {
     color: Colors.dark.primary,
+  },
+  readinessHeaderLeft: {
+    flex: 1,
+  },
+  readinessAverage: {
+    alignItems: "flex-end",
+  },
+  readinessTrendRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  readinessChartContainer: {
+    height: 120,
+  },
+  readinessLineChart: {
+    flexDirection: "row",
+    height: 100,
+    alignItems: "flex-end",
+    position: "relative",
+  },
+  readinessPoint: {
+    flex: 1,
+    height: "100%",
+    alignItems: "center",
+  },
+  readinessPointColumn: {
+    flex: 1,
+    width: "100%",
+    position: "relative",
+  },
+  readinessDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    position: "absolute",
+    left: "50%",
+    marginLeft: -5,
+  },
+  readinessDotEmpty: {
+    backgroundColor: Colors.dark.backgroundSecondary,
+    bottom: 0,
+  },
+  readinessLabels: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: Spacing.sm,
+  },
+  readinessLabel: {
+    color: Colors.dark.textSecondary,
+    fontSize: 10,
+  },
+  emptyReadiness: {
+    alignItems: "center",
+    paddingVertical: Spacing.xl,
   },
   chartContainer: {
     flexDirection: "row",
